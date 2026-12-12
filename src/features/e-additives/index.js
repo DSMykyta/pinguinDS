@@ -67,7 +67,7 @@ function renderTile(row,{fallbackSrc}={}){
   card.append(photo,content);return card;
 }
 
-export function createEAdditivesView({onAvailabilityChange}={}){
+export function createEAdditivesView({onAvailabilityChange,access}={}){
   const controller=new AbortController(),{signal}=controller;
   const status=document.createElement('p');status.setAttribute('role','status');
   const columns=[
@@ -90,7 +90,7 @@ export function createEAdditivesView({onAvailabilityChange}={}){
     initialSort:pageControls.initialSort,density:pageControls.initialDensity,
     errorPresentation:{tone:'tertiary',recovery},
     onSortChange:pageControls.onSortChange,onDensityChange:pageControls.onDensityChange,
-    onEditRow:row=>void openDetails(row),
+    onEditRow:row=>void openDetails(row),rowActionLabel:access?.readOnly?'Переглянути':'Редагувати',
     onPresentationChange:(_next,_previous,changed)=>{if(changed)onAvailabilityChange?.();}
   });
   pageControls.bind(collection);
@@ -143,6 +143,24 @@ export function createEAdditivesView({onAvailabilityChange}={}){
   async function openDetails(row){
     if(detailsOpen||signal.aborted)return;
     detailsOpen=true;
+    if(access?.readOnly){
+      const fields=[];
+      const field=(label,value,create=createInput)=>{
+        const control=create({label,value:value??'',readOnly:true});fields.push(control);return control.element;
+      };
+      const general=document.createElement('section'),synonyms=document.createElement('section'),details=document.createElement('section'),photos=document.createElement('section');
+      general.append(createFieldStack(field('Типи',row.types.join('; ')),field('Джерело (URL)',row.sourceUrl),
+        field('Українська',row.ua),field('Російська',row.ru),field('Англійська',row.en)));
+      synonyms.append(createFieldStack(field('Синоніми UA',row.aliasesUa),field('Синоніми RU',row.aliasesRu),field('Синоніми EN',row.aliasesEn)));
+      details.append(createFieldStack(field('Коротке пояснення',row.shortDescription,createTextarea),field('Розлоге пояснення',row.longDescription,createTextarea)));
+      const photo=createPhotoGallery({label:'Фото',value:row.photoUrl?[row.photoUrl]:[],baseName:row.code,maxPhotos:1,urlMode:'reference',emptyBackground:'surface',sectionHeading:true,readOnly:true});
+      photos.append(photo.element);
+      const content=document.createElement('div');content.append(general,synonyms,details,photos);
+      try{await showDialog({title:row.code+' — '+row.ua,content,size:'workspace',confirmText:'Закрити',
+        sections:[{id:'general',label:'Основне',icon:'pencil',element:general},{id:'aliases',label:'Синоніми',icon:'layers',element:synonyms},{id:'details',label:'Опис',icon:'file-text',element:details},{id:'photos',label:'Фото',icon:'layout-grid',element:photos}]});}
+      finally{fields.forEach(control=>control.destroy());photo.destroy();detailsOpen=false;}
+      return;
+    }
     const content=document.createElement('div');
     const fields=new Map();
     function field(key,label,create=createInput){

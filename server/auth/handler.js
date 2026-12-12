@@ -7,6 +7,7 @@
  * ╚
  */
 import { session as defaultSession } from './session.js';
+import { canMutate } from '../../src/core/access-policy.js';
 import { createAccounts } from './accounts.js';
 
 export function sendJson(res, status, data) {
@@ -36,7 +37,7 @@ export function createAuthHandler({ session=defaultSession, accounts=createAccou
       if (['listUsers','createUser','updateName','setUserStatus'].includes(body.action)) {
         const actor=await session.read(req,res);
         if(!actor)return sendJson(res,401,{error:'Authentication required'});
-        if(body.action!=='updateName'&&actor.role!=='admin')return sendJson(res,403,{error:'Forbidden'});
+        if(body.action==='updateName'?!canMutate(actor.role):actor.role!=='admin')return sendJson(res,403,{error:'Forbidden'});
         const allowed=body.action==='listUsers'?['action']:body.action==='createUser'?['action','draft']:body.action==='setUserStatus'?['action','id','enabled']:['action','display_name'];
         if(Object.keys(body).some(k=>!allowed.includes(k)))return sendJson(res,400,{error:'Invalid request'});
         if(body.action==='listUsers')return sendJson(res,200,{users:await accounts.listUsers(actor),currentUserId:actor.id});

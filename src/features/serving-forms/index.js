@@ -17,7 +17,7 @@ import { configureToolbar } from '../../ui/toolbar/toolbar.js';
 import { showToast } from '../../ui/toast/toast.js';
 import { openServingFormDialog } from './record-dialog.js';
 
-export function createServingFormsView({onAvailabilityChange}={}){
+export function createServingFormsView({onAvailabilityChange,access}={}){
   const controller=new AbortController(),{signal}=controller;
   const status=document.createElement('p');status.setAttribute('role','status');
   const columns=[{key:'ua',label:'Українська',primary:true},{key:'ru',label:'Російська'},{key:'en',label:'Англійська'},
@@ -27,7 +27,7 @@ export function createServingFormsView({onAvailabilityChange}={}){
   const retry=document.createElement('button');retry.type='button';retry.className='pg-button pg-button--secondary pg-button--compact';retry.textContent='Повторити підключення';
   const collection=createCollectionView({label:'Форми випуску',columns,pageSize:25,initialSort:pageControls.initialSort,density:pageControls.initialDensity,
     errorPresentation:{tone:'tertiary',recovery:retry},onSortChange:pageControls.onSortChange,onDensityChange:pageControls.onDensityChange,
-    onEditRow:row=>void openRecord(row),onPresentationChange:(_next,_previous,changed)=>{if(changed)onAvailabilityChange?.();}});
+    onEditRow:access?.readOnly?undefined:row=>void openRecord(row),onPresentationChange:(_next,_previous,changed)=>{if(changed)onAvailabilityChange?.();}});
   pageControls.bind(collection);
   const headerActions=document.createElement('div');configureToolbar(headerActions,{variant:'plain',density:'compact'});
   const refresh=createIconButton({label:'Оновити з Google Sheets',icon:'refresh',variant:'mini',action:'refresh-serving-forms',tooltip:true,onClick:()=>void load(true)});
@@ -62,7 +62,7 @@ export function createServingFormsView({onAvailabilityChange}={}){
     return pending;
   }
   async function openRecord(record){
-    if(editorOpen||signal.aborted)return;
+    if(editorOpen||signal.aborted||access?.readOnly)return;
     editorOpen=true;
     try{await openServingFormDialog({row:record.row,signal,onChange:render});}
     catch(error){if(!signal.aborted)showToast(error.message,{type:'error'});}

@@ -75,7 +75,7 @@ export function createCollectionView({
   label,rows=null,columns,getRowId=row=>row.id,renderTile,renderCard,renderCardAction=null,tileColumns=null,
   modes=['table'],initialMode='table',modeStorageKey=null,initialSort=null,
   selectable=false,rowActions=[],pageSize=25,density='compact',errorPresentation=null,getRowWeight=null,
-  onModeChange,onSortChange,onSelectionChange,onRowAction,onEditRow,onEditCell,onDensityChange,onFiltersChange,onPresentationChange,
+  onModeChange,onSortChange,onSelectionChange,onRowAction,onEditRow,onEditCell,onDensityChange,onFiltersChange,onPresentationChange,rowActionLabel='Редагувати',
 }={}) {
   if(typeof label!=='string'||!label.trim())throw new TypeError('Collection label is required');
   if(typeof getRowId!=='function')throw new TypeError('getRowId must be a function');
@@ -669,7 +669,7 @@ export function createCollectionView({
           span.dataset.pgAction='row-edit';
           span.setAttribute('role','button');
           span.tabIndex=0;
-          span.setAttribute('aria-label','Редагувати: '+String(row.name??id));
+          span.setAttribute('aria-label',rowActionLabel+': '+String(row.name??id));
           span.addEventListener('click',event=>editFromName(event,span,row),
             {signal:rowController.signal});
           span.addEventListener('dblclick',cancelPendingEdit,
@@ -737,7 +737,7 @@ export function createCollectionView({
           const open=document.createElement('button');
           open.type='button';
           open.className='pg-collection-view__tile-open';
-          open.setAttribute('aria-label','Редагувати: '+String(row.name??id));
+          open.setAttribute('aria-label',rowActionLabel+': '+String(row.name??id));
           open.addEventListener('click',()=>onEditRow(row),{signal:rowController.signal});
           const openTarget=tile.querySelector('[data-pg-tile-open-target]')??surface;
           if(openTarget!==wrapper)openTarget.classList.add('pg-collection-view__tile-open-target');

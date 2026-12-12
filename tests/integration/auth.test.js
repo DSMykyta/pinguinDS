@@ -221,15 +221,15 @@ test('admin-only user operations and self-name-only updates enforce session and 
     assert.equal((await invoke('listUsers')).statusCode,403);
     assert.equal((await invoke('createUser',{draft:{role:'admin'}})).statusCode,403);
     assert.equal((await invoke('setUserStatus',{id:'1',enabled:false})).statusCode,403);
-    assert.equal((await invoke('updateName',{display_name:'New',id:'1',role:'admin'})).statusCode,400);
-    assert.equal((await invoke('updateName',{display_name:'New'})).statusCode,200);
+    assert.equal((await invoke('updateName',{display_name:'New',id:'1',role:'admin'})).statusCode,role==='viewer'?403:400);
+    assert.equal((await invoke('updateName',{display_name:'New'})).statusCode,role==='viewer'?403:200);
   }
   actor={id:'1',role:'admin'};
   assert.equal((await invoke('listUsers')).statusCode,200);
   assert.equal((await invoke('createUser',{draft:{role:'viewer'}})).statusCode,201);
   assert.equal((await invoke('setUserStatus',{id:'2',enabled:false})).statusCode,200);
   assert.equal((await invoke('setUserStatus',{id:'2',enabled:false,role:'admin'})).statusCode,400);
-  assert.deepEqual(calls,[['name','2','New'],['name','2','New'],['list','1'],['create','1','viewer'],['status','1','2',false]]);
+  assert.deepEqual(calls,[['name','2','New'],['list','1'],['create','1','viewer'],['status','1','2',false]]);
   const cross=response();await handler({...req('createUser',{draft:{}}),headers:{...headers,origin:'https://attacker.example'}},cross);
   assert.equal(cross.statusCode,403);
 });
@@ -256,6 +256,7 @@ test('account writes use current admin, column identity, bcrypt and only a singl
   const cells=batch[0][1].appendCells.rows[0].values.map(v=>v.userEnteredValue.stringValue);
   assert.equal(cells[1],'new-user');assert.equal(cells[3],'editor');assert.ok(await bcrypt.compare('abc123',cells[2]));
   assert.equal(cells[9],'');assert.equal(cells[10],'active');assert.equal(cells[11],'1');
+  await assert.rejects(accounts.updateName({...actor,role:'viewer'},'Denied'),e=>e.accountStatus===403);
   await accounts.updateName(actor,'Renamed');
   assert.deepEqual(batch[1],[{updateCells:{start:{sheetId:0,rowIndex:1,columnIndex:6},rows:[{values:[{userEnteredValue:{stringValue:'Renamed'}}]}],fields:'userEnteredValue'}}]);
   admin[3]='editor';

@@ -52,3 +52,5 @@ Google Sheets batchUpdate атомарний в одній книзі, не мі
 ## Вхід до акаунта
 
 `account.login` — лише успішна явна автентифікація, власний Users.id, поле changes.last_login з точним серверним UTC timestamp; не пароль, IP, токен або cookie. `accounts.recordLogin()` використовує спільний Activity Audit, записує тільки Users.last_login і перевіряє актуальний auth_version. Verify/refresh не створюють події входу. Live-приймання OPEN; старі дати не відновлюються без доказів.
+
+Viewer після зміни політики: account.name заборонено, account.login лишається службовою операцією; усі бізнес-мутації лише admin/editor за чинним allowlist.

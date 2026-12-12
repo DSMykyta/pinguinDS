@@ -9,6 +9,7 @@
 import { resolveSheetColumns } from '../../src/core/sheet-columns.js';
 import { createServiceAccountToken, fetchSheetsRead } from '../integrations/glossary-source.js';
 import bcrypt from 'bcryptjs';
+import { canMutate } from '../../src/core/access-policy.js';
 import { createSheetsActivityAudit } from '../integrations/activity-audit.js';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -157,9 +158,11 @@ export function createAccounts({ environment = process.env, fetcher = globalThis
     },
     async updateName(actor,display_name){
       if(!actor?.id)reject(401,'Authentication required');
+      if(!canMutate(actor.role))reject(403,'Forbidden');
       if(!validName(display_name))reject(400,'Invalid display name');
       return serialize(async()=>{
         const {token,rows,schema,current}=await mutationContext(actor);
+        if(!canMutate(current.role))reject(403,'Forbidden');
         const name=display_name.trim();
         if(current.display_name===name)return publicAccount(current);
         const rowIndex=rows.findIndex((r,i)=>i>0&&String(r[schema.index('id')]??'').trim()===current.id&&String(r[schema.index('username')]??'').trim().toLowerCase()===current.username.toLowerCase());

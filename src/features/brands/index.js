@@ -17,6 +17,7 @@ import { configureToolbar } from '../../ui/toolbar/toolbar.js';
 import { createDisplayImage,createDisplayPhoto } from '../../ui/image-fallback/image-fallback.js';
 import { createTabs } from '../../ui/tabs/tabs.js';
 import { createBadge } from '../../ui/badge/badge.js';
+import { canOpenSource } from '../../core/access-policy.js';
 import { createLinkGroup } from '../../ui/link/link.js';
 import { showDialog } from '../../ui/dialog/dialog.js';
 import { createInput } from '../../ui/input/input.js';
@@ -52,7 +53,7 @@ function renderTile(row,{fallbackSrc}={}){
   card.append(photo,content);return card;
 }
 
-export function createBrandsView({kind='brands',read=async()=>splitBrands(await loadBrands()),onAvailabilityChange}={}){
+export function createBrandsView({kind='brands',read=async()=>splitBrands(await loadBrands()),onAvailabilityChange,access}={}){
   const lines=kind==='lines',label=lines?'Лінійки':'Бренди',unit=lines?'лінійок':'брендів';
   const controller=new AbortController(),{signal}=controller;
   const status=document.createElement('p');status.setAttribute('role','status');
@@ -62,7 +63,7 @@ export function createBrandsView({kind='brands',read=async()=>splitBrands(await 
     {key:'photoUrl',label:'Фото',width:88,sortable:false,render:renderLogo},
     {key:'name',label:lines?'Лінійка':'Назва',primary:true,searchValue:row=>[row.name,row.aliases].join(' ')},
     {key:'countryUk',label:'Країна виробника',filterable:true,mobileSummary:true,width:184},
-    {key:'sourceUrl',label:'Офіційний сайт',width:128,sortable:false,filterable:false,render:(row,{signal})=>row.sourceUrl?createLinkGroup({links:[{href:row.sourceUrl,label:new URL(row.sourceUrl).hostname}],label:'Офіційний сайт',signal}):document.createDocumentFragment()}
+    {key:'sourceUrl',label:'Офіційний сайт',width:128,sortable:false,filterable:false,render:(row,{signal})=>row.sourceUrl&&canOpenSource(row.sourceUrl,access)?createLinkGroup({links:[{href:row.sourceUrl,label:new URL(row.sourceUrl).hostname}],label:'Офіційний сайт',signal}):document.createDocumentFragment()}
   ];
   const pageControls=createCollectionPageControls({
     storageKey:'pg:v1:brands:'+kind+':view',defaultMode:'tiles',modes:['tiles','table'],columns,details:status,fixedDensity:'compact',
@@ -72,7 +73,7 @@ export function createBrandsView({kind='brands',read=async()=>splitBrands(await 
   const retry=document.createElement('button');retry.type='button';retry.className='pg-button pg-button--secondary pg-button--compact';retry.textContent='Повторити підключення';
   const collection=createCollectionView({label,columns,pageSize:25,
     getRowId:row=>row.id,renderTile,tileColumns:5,modes:['tiles','table'],initialMode:pageControls.initialMode,modeStorageKey:pageControls.modeStorageKey,
-    onEditRow:row=>void openDetails(row),
+    onEditRow:row=>void openDetails(row),rowActionLabel:'Переглянути',
     initialSort:pageControls.initialSort,density:pageControls.initialDensity,
     errorPresentation:{tone:'tertiary',recovery:retry},
     onSortChange:pageControls.onSortChange,onDensityChange:pageControls.onDensityChange,
@@ -133,7 +134,7 @@ export function createBrandsView({kind='brands',read=async()=>splitBrands(await 
   });
 }
 
-export function mount(host,{localNavigation,registerLocalTabs,setAsideContext,setSearchEntries,setSearchContext,setHeaderActions,setFooterContent,setPageFabContext}){
+export function mount(host,{localNavigation,registerLocalTabs,setAsideContext,setSearchEntries,setSearchContext,setHeaderActions,setFooterContent,setPageFabContext,access}){
   let active='brands',snapshot=null,pending=null;
   function read(force=false){
     if(pending)return pending;
@@ -141,7 +142,7 @@ export function mount(host,{localNavigation,registerLocalTabs,setAsideContext,se
     pending=loadBrands().then(rows=>{snapshot=splitBrands(rows);return snapshot;}).finally(()=>{pending=null;});
     return pending;
   }
-  const views=Object.fromEntries(TABS.map(tab=>[tab.id,createBrandsView({kind:tab.id,read,onAvailabilityChange(){if(active===tab.id)syncContext(views[active]);}})]));
+  const views=Object.fromEntries(TABS.map(tab=>[tab.id,createBrandsView({kind:tab.id,read,access,onAvailabilityChange(){if(active===tab.id)syncContext(views[active]);}})]));
   function syncContext(view){
     const available=view.isAvailable();
     setAsideContext(available?view.getAsideContext():{unavailable:true,links:[]});

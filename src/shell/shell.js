@@ -21,11 +21,12 @@ import { createAside } from './aside/aside.js';
 import { createAsideFab } from './aside/fab.js';
 import { createSearch } from './search/search.js';
 import { createRevealPanel } from '../ui/reveal-panel/reveal-panel.js';
+import { canOpenSource } from '../core/access-policy.js';
 import { mountEdgeScrollbar } from '../ui/scrollbar/scrollbar.js';
 
 const NARROW_QUERY = '(max-width: 1080px)';
 
-export function mountShell(host, {registry = pageRegistry, defaultRoute = registry.getNavigation()[0]?.route ?? '/instruments', onLogout = null, onAccount = null, accountName = '', accountRoleBadge = null, onLogin = null} = {}) {
+export function mountShell(host, {registry = pageRegistry, access = null, defaultRoute = registry.getNavigation()[0]?.route ?? '/instruments', onLogout = null, onAccount = null, accountName = '', accountRoleBadge = null, onLogin = null} = {}) {
   if (!host) throw new Error('Shell mount target is required');
 
   let storage = null;
@@ -372,7 +373,7 @@ export function mountShell(host, {registry = pageRegistry, defaultRoute = regist
   }
 
   const pageOutlet = createPageOutlet({
-    content, pageName, sidebar, localNavigation,
+    content, pageName, sidebar, localNavigation, access, defaultRoute,
     onLocalTabs: tabs => {
       activeTabs = tabs;
       if (!tabs) sidebar.localNavigation.replaceChildren();
@@ -401,6 +402,7 @@ export function mountShell(host, {registry = pageRegistry, defaultRoute = regist
       scheduleContextTools();
     },
     onAsideContext: context => {
+      if(context&&access?.readOnly)context={...context,links:(context.links??[]).filter(link=>canOpenSource(link.url,access)),fabAction:null};
       // A title or FAB action alone does not constitute Aside content.
       // Keep the saved pin preference, but never dock an empty panel.
       asideAvailable=context?.unavailable!==true &&

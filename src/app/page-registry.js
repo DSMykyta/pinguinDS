@@ -94,4 +94,8 @@ const baseManifests = [
   glossaryManifest,
 ];
 export const pageRegistry = createPageRegistry(baseManifests);
-export function registryForRole(role){return role==='admin'?createPageRegistry([...baseManifests,usersManifest]):pageRegistry;}
+const viewerPages=new Set(['brands','catalog-review','glossary']);
+export function registryForRole(role){
+  if(role==='viewer')return createPageRegistry(baseManifests.filter(page=>viewerPages.has(page.id)));
+  return role==='admin'?createPageRegistry([...baseManifests,usersManifest]):pageRegistry;
+}

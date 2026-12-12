@@ -27,7 +27,7 @@ const policies=Object.freeze({
   'glossary.e_additive.edit':{module:'glossary',roles:editors,fields:changed},
   'account.create':{module:'accounts',roles:['admin'],fields:{role:value=>['admin','editor','viewer'].includes(value)}},
   'account.status':{module:'accounts',roles:['admin'],fields:{enabled:value=>typeof value==='boolean'}},
-  'account.name':{module:'accounts',roles:['admin','editor','viewer'],fields:changed,self:true},
+  'account.name':{module:'accounts',roles:editors,fields:changed,self:true},
   'account.login':{module:'accounts',roles:['admin','editor','viewer'],fields:{last_login:value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value},self:true},
 });
 function project(actor,operation){
