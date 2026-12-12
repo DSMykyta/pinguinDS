@@ -1,6 +1,6 @@
 # Activity Audit — глобальна атрибуція та журнал дій
 
-Статус: DESIGN / OPEN. Запропонований контракт 12.12.2026; не активна реалізація, не міграція живих даних. Перша інтеграція — Catalog Review. 
+Статус: IMPLEMENTED PHASE 1 / OPEN до live-приймання. 12.12.2026: спільне ядро та перша інтеграція Catalog Review у work. Інші writer-и ще не підключені. 
 
 ## Мета й межі
 
@@ -34,3 +34,10 @@ Google Sheets batchUpdate атомарний в одній книзі, не мі
 4. Майбутні writer-и використовують спільний механізм, не власні журнали. Адміністраторський перегляд журналу й статистика за actor_id, module/action — після перевірки сховища/політики доступу. 
 
 Джерела: [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), [Google Sheets batchUpdate](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/batchUpdate). Локальні джерела: server/auth/accounts.js, server/auth/session.js, server/integrations/local-api-proxy.js, server/integrations/catalog-review-store.js, server/integrations/glossary-writer.js, vite.config.js.
+
+## Реалізація першого етапу
+
+- `server/integrations/activity-audit.js`: спільний серверний API `createActivityAudit({append})`, адаптер `createSheetsActivityAudit({getAccessToken})`. Закритий allowlist дій і значень, UUID події, UTC, durable intent перед мутацією, append-only committed/uncertain. Без автоматичних повторів мутації. Ідентифікатор події стабільний між фазами; HTTP idempotency/reconciliation worker ще не реалізовані. No-op повтор audit не змінює автора.
+- Сховище першого етапу — окремий аркуш `ActivityLog` у приватній Users Database, не аркуш Users. Права перевірено: власник + чинний Service Account writer; загального доступу немає. Це дозволяє не створювати другий секрет/книгу й не змінювати sharing. У журналі тільки opaque ID, action, target, boolean зміна, UTC, статус; жодних паролів. Адмінський UI та політика строку зберігання ще не реалізовані.
+- Catalog Review: `audit_by` після audit, два updateCells в одному batchUpdate, note на audit_by містить UUID події для кореляції; readback перевіряє boolean, actor і note. Немає транзакції між двома книгами; при невідомому результаті зберігається intent/uncertain. При недоступному журналі нова мутація блокується. Історичний backfill за прямим розпорядженням власника не є новими подіями перевірки.
+- Local work без входу лишається доступним для читання; реальний запис audit тільки після verifyLocalApiSession з admin/editor, за наявності Service Account. Ізольований UI-test не пише живі дані. Hosted права не розширено. Reader-link каталог містить лише явно погоджений opaque Users.id; sharing не змінено. Не експортувати приватний ActivityLog у каталог.

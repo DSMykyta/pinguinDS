@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createActivityAudit,createSheetsActivityAudit,ACTIVITY_COLUMNS,ACTIVITY_BOOK_ID} from './activity-audit.js';
+
+const actor={id:'acct-1',role:'editor'};
+const operation={module:'catalog-review',action:'catalog.audit.set',entityId:'10000001',changes:{audit:true}};
+test('activity requires server actor and allowlisted fields; intent precedes effect',async()=>{
+  const events=[],order=[];
+  const audit=createActivityAudit({append:async event=>{events.push(event);order.push(event.status);}});
+  await assert.rejects(audit.run(null,operation,()=>assert.fail()),{status:403});
+  await assert.rejects(audit.run({...actor,role:'viewer'},operation,()=>assert.fail()),{status:403});
+  await assert.rejects(audit.run(actor,{...operation,changes:{audit:true,password:'secret'}},()=>assert.fail()),{status:400});
+  await audit.run({...actor,passwordHash:'secret'},operation,async id=>{assert.equal(id,events[0].event_id);order.push('mutation');});
+  assert.deepEqual(order,['intent','mutation','committed']);
+  assert.equal(events[0].event_id,events[1].event_id);
+  assert.equal(events[0].actor_id,actor.id);
+  assert.equal(events[0].changes,'{"audit":true}');
+  assert.ok(!JSON.stringify(events).includes('secret'));
+});
+test('failed intent blocks mutation, unknown outcome preserves intent; no retry',async()=>{
+  const blocked=createActivityAudit({append:async()=>{throw Error('offline');}});
+  await assert.rejects(blocked.run(actor,operation,()=>assert.fail()),{status:503});
+  const events=[];let writes=0;
+  const audit=createActivityAudit({append:async event=>events.push(event)});
+  await assert.rejects(audit.run(actor,operation,async()=>{writes++;throw Error('timeout');}),/timeout/);
+  assert.equal(writes,1);
+  assert.deepEqual(events.map(e=>e.status),['intent','uncertain']);
+  const terminal=createActivityAudit({append:async e=>{if(e.status==='committed')throw Error('offline');}});
+  await assert.rejects(terminal.run(actor,operation,async()=>{writes++;}),{status:503});
+  assert.equal(writes,2);
+});
+test('private Sheets append uses exact schema and RAW values',async()=>{
+  const rows=[];
+  const audit=createSheetsActivityAudit({getAccessToken:async()=> 'token',fetcher:async(url,options)=>{
+    assert.ok(url.includes(ACTIVITY_BOOK_ID));
+    if(options.method==='POST'){
+      assert.match(url,/valueInputOption=RAW/);
+      rows.push(JSON.parse(options.body).values[0]);
+      return Response.json({updates:{updatedRows:1}});
+    }
+    return Response.json({values:[ACTIVITY_COLUMNS]});
+  }});
+  await audit.run(actor,operation,async()=>{});
+  assert.equal(rows.length,2);
+  assert.equal(rows[0][1],actor.id);
+  assert.equal(rows[1][7],'committed');
+});

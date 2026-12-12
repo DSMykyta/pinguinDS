@@ -116,7 +116,7 @@ function safeProductUrl(value){
     return url.origin==='https://etalon.sport-atlet.ua' && url.pathname.startsWith('/p/run/') && !url.username && !url.password ? url.href : '';
   } catch { return ''; }
 }
-export function createSheetsReviewStore({getAccessToken,fetcher=globalThis.fetch}){
+export function createSheetsReviewStore({getAccessToken,fetcher=globalThis.fetch,activity}){
   const base='https://sheets.googleapis.com/v4/spreadsheets/'+REVIEW_SPREADSHEET_ID;
   const tab="'"+REVIEW_TAB+"'";
   async function request(path,options={}){
@@ -132,27 +132,39 @@ export function createSheetsReviewStore({getAccessToken,fetcher=globalThis.fetch
   }
   async function load(){
     const header=await request('/values/'+encodeURIComponent(tab+'!1:1')+'?valueRenderOption=UNFORMATTED_VALUE');
-    const schema=resolveSheetColumns(header.values?.[0],REVIEW_KEYS,{allowUnknown:true});
+    const keys=header.values?.[0]?.includes('audit_by')?[...REVIEW_KEYS,'audit_by']:REVIEW_KEYS;
+    const schema=resolveSheetColumns(header.values?.[0],keys,{allowUnknown:true});
     const params=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE',majorDimension:'COLUMNS'});
-    for(const key of REVIEW_KEYS){const letter=columnLetter(schema.index(key));params.append('ranges',tab+'!'+letter+'1:'+letter);}
+    for(const key of keys){const letter=columnLetter(schema.index(key));params.append('ranges',tab+'!'+letter+'1:'+letter);}
     const data=await request('/values:batchGet?'+params);
-    if(!Array.isArray(data.valueRanges)||data.valueRanges.length!==REVIEW_KEYS.length)
+    if(!Array.isArray(data.valueRanges)||data.valueRanges.length!==keys.length)
       throw reviewError(503,'Неповний знімок таблиці.');
-    const cols=Object.fromEntries(REVIEW_KEYS.map((key,i)=>{
+    const cols=Object.fromEntries(keys.map((key,i)=>{
       const values=data.valueRanges[i].values?.[0];
       if(!Array.isArray(values)||String(values[0]??'').trim()!==key)throw reviewError(409,'Шапка таблиці змінилася. Повторіть дію.');
       return [key,values.slice(1)];
     }));
-    return projectReviewColumns(cols,schema.index('audit'));
+    return projectReviewColumns(cols,schema.index('audit'),keys.includes('audit_by')?schema.index('audit_by'):null);
   }
-  return createReviewOperations(load,async(row,completed,auditIndex)=>{
-    await request(':batchUpdate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requests:[{
-      updateCells:{start:{sheetId:REVIEW_SHEET_ID,rowIndex:row.rowIndex,columnIndex:auditIndex},
-        rows:[{values:[{userEnteredValue:{boolValue:completed}}]}],fields:'userEnteredValue'}
-    }]})});
-  },{detailTtl:10000});
+  return createReviewOperations(load,async(row,completed,data,actor,eventId)=>{
+    const note='pinguin_activity:'+eventId;
+    await request(':batchUpdate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requests:[
+      {updateCells:{start:{sheetId:REVIEW_SHEET_ID,rowIndex:row.rowIndex,columnIndex:data.auditIndex},
+        rows:[{values:[{userEnteredValue:{boolValue:completed}}]}],fields:'userEnteredValue'}},
+      {updateCells:{start:{sheetId:REVIEW_SHEET_ID,rowIndex:row.rowIndex,columnIndex:data.auditByIndex},
+        rows:[{values:[{...(completed?{userEnteredValue:{stringValue:actor.id}}:{}),note}]}],fields:'userEnteredValue,note'}}
+    ]})});
+    return async(confirmed,index)=>{
+      const range=tab+'!'+columnLetter(index)+(confirmed.rowIndex+1);
+      const params=new URLSearchParams({ranges:range,fields:'sheets(properties(sheetId),data(startRow,startColumn,rowData(values(note))))'});
+      const evidence=await request('?'+params);
+      const sheet=evidence.sheets?.find(s=>s.properties?.sheetId===REVIEW_SHEET_ID);
+      const cell=sheet?.data?.find(d=>(d.startRow??0)===confirmed.rowIndex&&(d.startColumn??0)===index)?.rowData?.[0]?.values?.[0];
+      if(cell?.note!==note)throw reviewError(409,'Google Sheets не підтвердив ідентифікатор події аудиту.');
+    };
+  },{detailTtl:10000,activity});
 }
-function projectReviewColumns(cols,auditIndex){
+function projectReviewColumns(cols,auditIndex,auditByIndex=null){
     const rows=[],ids=new Set();
     for(let i=0;i<cols.local_id.length;i++){
       const raw=cols.local_id[i];
@@ -168,11 +180,11 @@ function projectReviewColumns(cols,auditIndex){
       const ua=textValue(cols.new_description_ua[i]),ru=textValue(cols.new_description_ru[i]);
       rows.push({id,rowIndex:i+1,name:String(cols.name_ua[i]??''),etalonId:String(cols.etalon_id[i]??''),
         productUrl:safeProductUrl(cols.product_url[i]),available:cols.available[i]===true,
-        level:textValue(cols.violation_level[i]),ua,ru,ready:Boolean(ua.trim()&&ru.trim()),completed:audit===true});
+        level:textValue(cols.violation_level[i]),ua,ru,ready:Boolean(ua.trim()&&ru.trim()),completed:audit===true,auditBy:String(cols.audit_by?.[i]??'')});
     }
-    return {rows,auditIndex};
+    return {rows,auditIndex,auditByIndex};
 }
-function createReviewOperations(load,writeAudit,{detailTtl=0}={}){
+function createReviewOperations(load,writeAudit,{detailTtl=0,activity}={}){
   let queue=Promise.resolve(), pending=null, cached=null, generation=0;
   function invalidate(){generation++;cached=null;pending=null;}
   function read(allowCached=false){
@@ -190,23 +202,30 @@ function createReviewOperations(load,writeAudit,{detailTtl=0}={}){
   };
   return {
     async snapshot(){
-      const {rows}=await read();
-      return {writable:Boolean(writeAudit),completed:rows.filter(r=>r.completed).map(r=>r.id),rows:rows.map(({id,name,etalonId,productUrl,available,level,ready,ua,ru})=>({
+      const {rows,auditByIndex}=await read();
+      return {writable:Boolean(writeAudit&&activity&&auditByIndex!==null),completed:rows.filter(r=>r.completed).map(r=>r.id),rows:rows.map(({id,name,etalonId,productUrl,available,level,ready,ua,ru})=>({
         ids:[id],name,etalonId,productUrl,available,level,ready,hasUa:Boolean(ua.trim()),hasRu:Boolean(ru.trim())
       }))};
     },
     async detail(id){const {ua,ru}=find(await read(true),id);return {id,ua,ru};},
-    set(id,completed){
+    set(id,completed,actor){
       if(!validReviewId(id)||typeof completed!=='boolean')throw reviewError(400,'Неправильний local_id або стан галочки.');
-      if(!writeAudit)throw reviewError(503,'Запис audit потребує локального Service Account.');
+      if(!writeAudit||!activity)throw reviewError(503,'Запис audit потребує Service Account і журналу дій.');
+      if(!actor?.id||!['admin','editor'].includes(actor.role))throw reviewError(403,'Для запису потрібен підтверджений акаунт.');
       const next=queue.then(async()=>{
         invalidate();
         const data=await load(),row=find(data,id);
         if(completed&&!row.ready)throw reviewError(409,'Спочатку підготуйте обидва описи.');
         if(row.completed===completed)return;
-        await writeAudit(row,completed,data.auditIndex);
+        if(data.auditByIndex===null)throw reviewError(503,'Не налаштовано колонку audit_by.');
         try{
-          if(find(await load(),id).completed!==completed)throw reviewError(409,'Google Sheets не підтвердив стан audit.');
+          await activity.run(actor,{module:'catalog-review',action:completed?'catalog.audit.set':'catalog.audit.clear',entityId:id,changes:{audit:completed}},async eventId=>{
+            const verifyEvent=await writeAudit(row,completed,data,actor,eventId);
+            const fresh=await load(),confirmed=find(fresh,id);
+            if(confirmed.completed!==completed||confirmed.auditBy!==(completed?actor.id:''))
+              throw reviewError(409,'Google Sheets не підтвердив audit та автора.');
+            await verifyEvent(confirmed,fresh.auditByIndex);
+          });
         }finally{invalidate();}
       });
       queue=next.catch(()=>{});

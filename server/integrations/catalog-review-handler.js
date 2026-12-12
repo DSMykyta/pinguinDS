@@ -17,7 +17,8 @@ export async function serveReviewCompletion(req, res, { store, origin, authorize
   if ((site && site !== 'same-origin' && site !== 'none') ||
       (req.headers.origin && req.headers.origin !== origin)) return send(403, { error: 'Доступ заборонено.' });
   try {
-    if (authorize && !await authorize(req, res)) return send(403, { error: 'Доступ заборонено.' });
+    const principal=authorize?await authorize(req,res):null;
+    if (authorize && !principal) return send(403, { error: 'Доступ заборонено.' });
     if (req.method === 'GET') {
       const id = new URL(req.url ?? '/', 'http://localhost').searchParams.get('id');
       if (id !== null && store.detail) return send(200, await store.detail(id));
@@ -49,7 +50,7 @@ export async function serveReviewCompletion(req, res, { store, origin, authorize
         !Object.hasOwn(payload, 'id') || !Object.hasOwn(payload, 'completed')) {
       throw reviewError(400, 'Потрібні лише ID та стан галочки.');
     }
-    await store.set(payload.id, payload.completed);
+    await store.set(payload.id, payload.completed,typeof principal==='object'?principal:null);
     return send(200, { id: payload.id, completed: payload.completed });
   } catch (error) {
     return send(error.status ?? 503, { error: error.status ? error.message : 'Не вдалося звернутися до сховища.' });

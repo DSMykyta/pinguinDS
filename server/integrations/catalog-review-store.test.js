@@ -4,6 +4,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { createActivityAudit } from './activity-audit.js';
 import { serveReviewCompletion } from './catalog-review-handler.js';
 import { completedIds, createLocalReviewStore, createGitHubReviewStore, createSheetsReviewStore, createPublicReviewStore, REVIEW_SHEET_ID } from './catalog-review-store.js';
 
@@ -77,21 +78,32 @@ test('endpoint rejects cross-origin and disabled deployments before touching sto
 });
 
 
-test('Sheets audit resolves reordered columns and rows by exact local_id; only the boolean cell changes', async () => {
-  const keys=['audit','name_ua','local_id','new_description_ru','new_description_ua','available','product_url','etalon_id','violation_level'];
-  let rows=[[false,'First','536,537','RU','UA',true,'https://etalon.sport-atlet.ua/p/run/h=table','495,496','high'],
-    [false,'Second','123','','',false,'','123','critical']];
-  const writes=[];
-  const store=createSheetsReviewStore({getAccessToken:async()=> 'test',fetcher:async (raw,init={})=>{
+test('Sheets audit resolves reordered columns and rows by exact local_id; audit and actor change together', async () => {
+  const keys=['audit','name_ua','local_id','new_description_ru','new_description_ua','available','product_url','etalon_id','violation_level','audit_by'];
+  let rows=[[false,'First','536,537','RU','UA',true,'https://etalon.sport-atlet.ua/p/run/h=table','495,496','high',''],
+    [false,'Second','123','','',false,'','123','critical','']];
+  const writes=[],events=[],notes=new Map();
+  const actor={id:'account-1',role:'editor'},second={id:'account-2',role:'admin'};
+  const activity=createActivityAudit({append:async event=>events.push(event)});
+  const store=createSheetsReviewStore({activity,getAccessToken:async()=> 'test',fetcher:async (raw,init={})=>{
     const url=new URL(raw);
     if(url.pathname.endsWith(':batchUpdate')){
-      const item=JSON.parse(init.body).requests[0].updateCells;
+      const [item,by]=JSON.parse(init.body).requests.map(r=>r.updateCells);
       assert.equal(item.start.sheetId,REVIEW_SHEET_ID);
       assert.equal(item.fields,'userEnteredValue');
       assert.equal(item.start.columnIndex,0);
-      rows[item.start.rowIndex-1][item.start.columnIndex]=item.rows[0].values[0].userEnteredValue.boolValue;
+      assert.equal(by.start.columnIndex,9);
+      assert.equal(by.start.rowIndex,item.start.rowIndex);
+      assert.equal(by.fields,'userEnteredValue,note');
+      rows[item.start.rowIndex-1][0]=item.rows[0].values[0].userEnteredValue.boolValue;
+      rows[item.start.rowIndex-1][9]=by.rows[0].values[0].userEnteredValue?.stringValue??'';
+      notes.set(by.start.rowIndex,by.rows[0].values[0].note);
       writes.push(item);
       return Response.json({});
+    }
+    if(url.searchParams.has('fields')){
+      const index=Number(url.searchParams.get('ranges').match(/!J(\d+)$/)[1])-1;
+      return Response.json({sheets:[{properties:{sheetId:REVIEW_SHEET_ID},data:[{startRow:index,startColumn:9,rowData:[{values:[{note:notes.get(index)}]}]}]}]});
     }
     if(url.pathname.includes('/values/'))return Response.json({values:[keys]});
     const ranges=url.searchParams.getAll('ranges');
@@ -106,14 +118,25 @@ test('Sheets audit resolves reordered columns and rows by exact local_id; only t
   assert.equal(snapshot.rows[0].ids[0],'536,537');
   assert.equal(Object.hasOwn(snapshot.rows[0],'ua'),false);
   rows.reverse();
-  await store.set('536,537',true);
+  await assert.rejects(Promise.resolve().then(()=>store.set('536,537',true)),{status:403});
+  await store.set('536,537',true,actor);
   assert.equal(writes[0].start.rowIndex,2);
+  assert.equal(rows[1][9],actor.id);
+  await store.set('536,537',true,second);
+  assert.equal(rows[1][9],actor.id);
+  assert.equal(writes.length,1);
   assert.deepEqual((await store.snapshot()).completed,['536,537']);
   assert.deepEqual(await store.detail('536,537'),{id:'536,537',ua:'UA',ru:'RU'});
-  await store.set('536,537',false);
+  await store.set('536,537',false,second);
   assert.deepEqual((await store.snapshot()).completed,[]);
-  await assert.rejects(store.set('123',true),{status:409});
+  assert.equal(rows[1][9],'');
+  await assert.rejects(store.set('123',true,actor),{status:409});
   assert.equal(writes.length,2);
+  assert.deepEqual(events.map(e=>[e.status,e.actor_id,e.action]),[
+    ['intent',actor.id,'catalog.audit.set'],['committed',actor.id,'catalog.audit.set'],
+    ['intent',second.id,'catalog.audit.clear'],['committed',second.id,'catalog.audit.clear']]);
+  assert.equal(events[0].event_id,events[1].event_id);
+  assert.equal(events[2].event_id,events[3].event_id);
 });
 
 test('completion API denies unverified sessions and viewer writes before storage',async()=>{
@@ -155,8 +178,8 @@ test('hosted production review requires a session and disables viewer writes',as
   let role=null,writes=0;
   const host='pinguin-v5.vercel.app';
   const handler=createHostedReviewHandler({environment:{VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main'},
-    accountSession:{read:async()=>role?{role}:null},
-    store:{snapshot:async()=>({writable:true,completed:[],rows:[]}),set:async()=>{writes++;}}
+    accountSession:{read:async()=>role?{id:'verified-account',role}:null},
+    store:{snapshot:async()=>({writable:true,completed:[],rows:[]}),set:async(id,completed,actor)=>{assert.equal(actor.id,'verified-account');writes++;}}
   });
   const call=async(method,origin='https://'+host)=>{
     let data;const res={setHeader(){},end(body){data=JSON.parse(body);}};
