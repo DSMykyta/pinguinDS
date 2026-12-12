@@ -49,3 +49,7 @@ node --input-type=module -e "import bcrypt from 'bcryptjs'; import {randomBytes}
 ## Activity Audit — 12.12.2026
 
 Створення акаунта, зміна доступу та власного display_name проходять через [спільний серверний журнал](../activity-audit.md) після актуальної перевірки Users. Без паролів, логінів чи імен у журналі. Недоступність intent блокує мутацію; live-приймання OPEN.
+
+## last_login — 12.12.2026
+
+Успішний явний login: після bcrypt і повторної перевірки актуального акаунта/auth_version/password_hash сервер записує UTC ISO-8601 у Users.last_login за заголовком і стабільним id. Той самий timestamp фіксується в ActivityLog (account.login). Cookie видаються тільки після підтвердження запису й журналу. Неправильний пароль, verify та refresh не змінюють last_login. Недоступність журналу або запису повертає 503 без нових cookie; при невідомому результаті зберігається intent/uncertain. Це час успішної серверної автентифікації, а не доказ доставки cookie браузеру. Історичні пропуски не заповнювати вигаданими датами. У UI використовувати display_name (fallback username), у зв'язках та журналі — Users.id. Автори аудиту поки не виводяться у Catalog Review; майбутній UI вирішує ID на сервері без видачі приватного Users.

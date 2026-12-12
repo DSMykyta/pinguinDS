@@ -610,7 +610,7 @@ Native top layer, світлий за темою veil і спільні Material
 
 ## Глобальні серверні механізми — дизайн
 
-- [Activity Audit](../activity-audit.md) — IMPLEMENTED / OPEN: `server/integrations/activity-audit.js` — єдина серверна атрибуція від Accounts/Session, audit_by, приватний ActivityLog, durable intent/committed/uncertain. Споживачі: Catalog Review, Glossary writer, Accounts mutations.
+- [Activity Audit](../activity-audit.md) — IMPLEMENTED / OPEN: `server/integrations/activity-audit.js` — єдина серверна атрибуція від Accounts/Session, audit_by, приватний ActivityLog, durable intent/committed/uncertain. Споживачі: Catalog Review, Glossary writer, Accounts mutations та явний login (last_login).
 
 ## Припарковані механізми (не імпортувати)
 

@@ -174,6 +174,20 @@ export function createAccounts({ environment = process.env, fetcher = globalThis
       const valid = await bcrypt.compare(password, active(account) ? account.passwordHash : dummyHash);
       return valid && active(account) ? account : null;
     },
+    async recordLogin(account) {
+      return serialize(async()=>{
+        const {token,rows,schema,current}=await mutationContext(account);
+        if(current.authVersion!==account.authVersion||current.passwordHash!==account.passwordHash)
+          reject(401,'Authentication required');
+        const rowIndex=rows.findIndex((r,i)=>i>0&&String(r[schema.index('id')]??'').trim()===current.id&&String(r[schema.index('username')]??'').trim().toLowerCase()===current.username.toLowerCase());
+        if(rowIndex<1)throw new Error('Users write schema unavailable');
+        const lastLogin=new Date().toISOString();
+        await activity.run(current,{module:'accounts',action:'account.login',entityId:current.id,changes:{last_login:lastLogin}},()=>writeBatch(token,[{
+          updateCells:{start:{sheetId:0,rowIndex,columnIndex:schema.index('last_login')},rows:[{values:[{userEnteredValue:{stringValue:lastLogin}}]}],fields:'userEnteredValue'}
+        }]));
+        return current;
+      });
+    },
     async resolve(claims) {
       const account = (await load()).find(item => item.id === claims.id);
       return active(account) && account.authVersion === claims.authVersion ? account : null;

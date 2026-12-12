@@ -55,3 +55,12 @@ test('shared policies enforce own profile, admin account changes and minimal glo
   await assert.rejects(audit.run(actor,{module:'glossary',action:'glossary.entry.edit',entityId:'Terms:1',changes:{changed:true,html:'secret'}},()=>assert.fail()),{status:400});
   assert.equal(events.length,2);
 });
+
+test('explicit login records only the server timestamp for the authenticated account',async()=>{
+  const events=[];const audit=createActivityAudit({append:async event=>events.push(event)});
+  const event={module:'accounts',action:'account.login',entityId:'acct-1',changes:{last_login:'2026-12-12T20:00:00.000Z'}};
+  await audit.run({...actor,role:'viewer'},event,async()=>{});
+  await assert.rejects(audit.run(actor,{...event,entityId:'another-account'},()=>assert.fail()),{status:400});
+  await assert.rejects(audit.run(actor,{...event,changes:{last_login:'not-a-date'}},()=>assert.fail()),{status:400});
+  assert.deepEqual(events.map(e=>e.status),['intent','committed']);
+});

@@ -48,3 +48,7 @@ Google Sheets batchUpdate атомарний в одній книзі, не мі
 - `createGlossaryWriter`: intent і committed/uncertain для add/edit/delete/move Terms/Units/інваріантів, ServingForms, EAdditives. Entity ID = registry + ':' + stable ID, changes — тільки changed=true або from/to registry; raw тексти/назви не пишуться. Локальний production proxy передає чинну сесію, UI-test без реального actor не має live запису.
 - `createAccounts`: журналюються createUser (role), setUserStatus (enabled), updateName (changed=true); використовується актуальний current account після повторної серверної перевірки. Ім'я, логін, паролі та хеші не записуються. Зміни прав не розширено; viewer може змінити лише власне display_name.
 - Для glossary/accounts committed означає успішну відповідь атомарного batchUpdate, не окремий readback. При timeout невідомий результат лишається uncertain; у цих джерелах немає окремого correlation marker, тому автоматичне reconciliation ще не підтримується. Журнал не є повним forensic журналом або криптографічно незмінним.
+
+## Вхід до акаунта
+
+`account.login` — лише успішна явна автентифікація, власний Users.id, поле changes.last_login з точним серверним UTC timestamp; не пароль, IP, токен або cookie. `accounts.recordLogin()` використовує спільний Activity Audit, записує тільки Users.last_login і перевіряє актуальний auth_version. Verify/refresh не створюють події входу. Live-приймання OPEN; старі дати не відновлюються без доказів.

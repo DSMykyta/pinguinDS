@@ -48,11 +48,28 @@ test('Users schema handles current legacy header, reordered columns, disabled an
   assert.throws(()=>parseAccounts([legacyHeader,legacyRow,['4','','','editor']]),/identity/);
 });
 test('real login handler uses private Users, validates bcrypt and denies revoked/disabled session',async()=>{
-  let current=[...row],calls=0;
-  const accounts=createAccounts({environment,getAccessToken:async()=> 'test-google-token',fetcher:async(url,opts)=>{
+  let current=[...row],calls=0,loginWrites=0,failLoginWrite=false;
+  const events=[];
+  const accounts=createAccounts({environment,getAccessToken:async()=> 'test-google-token',getWriteToken:async()=> 'test-write-token',
+    activity:createActivityAudit({append:async event=>events.push(event)}),fetcher:async(url,opts)=>{
     calls++;
+    if(url.includes('?fields=')){
+      assert.equal(opts.headers.Authorization,'Bearer test-write-token');
+      return Response.json({sheets:[{properties:{sheetId:0,title:'Users'}}]});
+    }
+    if(url.endsWith(':batchUpdate')){
+      assert.equal(opts.headers.Authorization,'Bearer test-write-token');
+      const [request]=JSON.parse(opts.body).requests;
+      const update=request.updateCells;
+      assert.deepEqual(update.start,{sheetId:0,rowIndex:1,columnIndex:5});
+      assert.equal(update.fields,'userEnteredValue');
+      if(failLoginWrite)return new Response('',{status:503});
+      current[5]=update.rows[0].values[0].userEnteredValue.stringValue;
+      loginWrites++;
+      return Response.json({});
+    }
     assert.match(url,/sheets.googleapis.com\/v4\/spreadsheets\/test-users\/values\/Users$/);
-    assert.equal(opts.headers.Authorization,'Bearer test-google-token');
+    assert.ok(['Bearer test-google-token','Bearer test-write-token'].includes(opts.headers.Authorization));
     return {ok:true,json:async()=>({values:[header,current,['4'],[],[...Array(14).fill(''),'note']]})};
   }});
   const session=createSession({environment,accounts});
@@ -60,13 +77,24 @@ test('real login handler uses private Users, validates bcrypt and denies revoked
   const bad=response();await handler(req('login',{username:'test-user',password:'bad'}),bad);assert.equal(bad.statusCode,401);
   const cross=response();await handler({...req('login',{username:'test-user',password:'test-password'}),headers:{...headers,origin:'https://attacker.example'}},cross);
   assert.equal(cross.statusCode,403);
+  assert.equal(loginWrites,0);assert.equal(events.length,0);
   const res=response();await handler(req('login',{username:'TEST-USER',password:'test-password'}),res);
   assert.equal(res.statusCode,200); assert.deepEqual(res.body.user,{id:'1',username:'test-user',role:'editor',display_name:'Test User',avatar:'penguin'});
   for(const cookie of res.headers['Set-Cookie']) assert.match(cookie,/Secure; HttpOnly; SameSite=Strict/);
   assert.ok(!JSON.stringify(res.body).includes(hash));
+  assert.equal(loginWrites,1);
+  assert.equal(new Date(current[5]).toISOString(),current[5]);
+  assert.deepEqual(events.map(e=>[e.action,e.actor_id,e.status]),[['account.login','1','intent'],['account.login','1','committed']]);
+  assert.equal(JSON.parse(events[1].changes).last_login,current[5]);
   const cookies=cookieHeader(res);
   const verified=response();await handler(req('verify',{},cookies),verified);assert.equal(verified.statusCode,200);
   const refreshed=response();await handler(req('verify',{},cookies.split('; ')[1]),refreshed);assert.equal(refreshed.statusCode,200);assert.match(refreshed.headers['Set-Cookie'],/^__Host-pg-access=/);
+  assert.equal(loginWrites,1);assert.equal(events.length,2);
+  failLoginWrite=true;
+  const unavailable=response();await handler(req('login',{username:'test-user',password:'test-password'}),unavailable);
+  assert.equal(unavailable.statusCode,503);assert.equal(unavailable.headers['Set-Cookie'],undefined);
+  assert.equal(loginWrites,1);assert.equal(events.at(-1).status,'uncertain');
+  failLoginWrite=false;
   const sheet=createHostedSheetsHandler('sheet',{environment,session,getAccessToken:async()=> 'test-token',fetcher:async(url)=>{
     assert.match(url.pathname,/test-translations\/values\//);
     return {ok:true,json:async()=>({values:[['id'],['1']]})};
