@@ -1,3 +1,11 @@
+/**
+ * ╔ PINGUIN NEXT — ACCESS POLICY TESTS
+ * ╠ ПРИЗНАЧЕННЯ: Перевіряє рольові дозволи й URL Google Sheets.
+ * ║ ЗАЛЕЖНОСТІ: Node test, access-policy.
+ * ║ ПУБЛІЧНИЙ API: npm test.
+ * ║ ПРИНЦИП: Viewer без мутацій і переходів до Google Sheets.
+ * ╚
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {accessForRole,canMutate,canOpenSource} from './access-policy.js';
