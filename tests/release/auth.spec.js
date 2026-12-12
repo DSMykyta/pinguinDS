@@ -194,7 +194,7 @@ test('admin has Users page and creates account; other roles cannot open route',a
     actor={...actor,role};
     calls=[];
     await page.goto('/users');
-    await expect(page).toHaveURL(role==='viewer'?/\/brands$/:/\/instruments$/);
+    await expect(page).toHaveURL(/\/instruments$/);
     await expect(page.getByRole('table',{name:'Користувачі'})).toHaveCount(0);
     expect(calls).not.toContain('listUsers');
     await cabinet.click();
@@ -209,9 +209,15 @@ test('admin has Users page and creates account; other roles cannot open route',a
       await expect(profile.getByRole('button',{name:'Зберегти',exact:true})).toHaveCount(0);
       await profile.getByRole('button',{name:'Закрити',exact:true}).click();
       expect(calls).not.toContain('updateName');
-      await expect(page.locator('.pg-sidebar__nav a[href="/instruments"], .pg-sidebar__nav a[href="/text-editor"], .pg-sidebar__nav a[href="/images"]')).toHaveCount(0);
+      await expect(page.locator('.pg-sidebar__nav a[href="/instruments"], .pg-sidebar__nav a[href="/text-editor"], .pg-sidebar__nav a[href="/images"]')).toHaveCount(3);
+      await expect(page.getByRole('button',{name:'Магія',exact:true})).toBeVisible();
       await page.goto('/text-editor');
-      await expect(page).toHaveURL(/\/brands$/);
+      await expect(page).toHaveURL(/\/text-editor$/);
+      await expect(page.getByRole('heading',{name:'Текстовий редактор',exact:true}).first()).toBeVisible();
+      await page.goto('/images');
+      await expect(page).toHaveURL(/\/images$/);
+      await expect(page.getByRole('heading',{name:'Зображення',exact:true}).first()).toBeVisible();
+      await expect(page.getByRole('button',{name:'Зберегти результат',exact:true})).toBeVisible();
     }else{
       await profile.getByLabel('Ім’я').fill('Updated '+role);
       await profile.getByRole('button',{name:'Зберегти',exact:true}).click();

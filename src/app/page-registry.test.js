@@ -88,9 +88,10 @@ test('navigation ordering is deliberate and never materializes hidden pages', ()
   assert.deepEqual(registry.getNavigation().map(x => x.id), ['first', 'second']);
 });
 
-test('viewer registry permits only read-only collections, including direct route resolution',()=>{
- const registry=registryForRole('viewer');
- assert.deepEqual(registry.getNavigation().map(page=>page.id),['brands','catalog-review','glossary']);
- for(const path of ['/users','/instruments','/text-editor','/images','/tools','/login-demo'])assert.equal(registry.resolve(path),null);
- assert.equal(registryForRole('editor').resolve('/instruments').id,'instruments');
+test('viewer has all ordinary tools and collections, but not admin Users',()=>{
+ const registry=registryForRole('viewer'),editor=registryForRole('editor');
+ assert.deepEqual(registry.getNavigation().map(page=>page.id),editor.getNavigation().map(page=>page.id));
+ for(const path of ['/instruments','/text-editor','/images','/brands','/catalog-review','/glossary'])assert.equal(registry.resolve(path)?.id,editor.resolve(path)?.id);
+ assert.equal(registry.resolve('/users'),null);
+ assert.equal(registry.resolve('/tools')?.id,editor.resolve('/tools')?.id);
 });

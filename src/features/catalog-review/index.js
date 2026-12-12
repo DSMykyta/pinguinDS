@@ -169,7 +169,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
   }
   function linkCell(row, kind, { signal } = {}) {
     if (!fixture) {
-      if (!row.productUrl) return '—';
+      if (!row.productUrl||!canOpenSource(row.productUrl,access)) return '—';
       const button = createIconButton({
         label:'Відкрити товар в Еталоні (нова вкладка)',icon:'link',variant:'mini',
         tone:'secondary',appearance:'soft',tooltip:true,
@@ -179,7 +179,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
       return button;
     }
     const link = getLink(row, kind);
-    if (!link) return '—';
+    if (!link||!canOpenSource(link.href,access)) return '—';
     const element = createLink({ label: kind + (link.confirmed ? '' : ' ?'), href: link.href, newTab: true });
     if (!link.confirmed) {
       element.setAttribute('aria-label', kind + ' (звірити назву перед зміною; відкриється у новій вкладці)');
@@ -252,7 +252,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     const name=document.createElement('h2');
     name.className='pg-collection-view__record-title';
     const id=row.ids[0],url=fixture?getLink(row,'ID')?.href:row.productUrl;
-    if(url){
+    if(url&&canOpenSource(url,access)){
       const link=createLink({label:row.name,href:url,newTab:true});
       if(!preview){
         const opened=event=>{if(!event.defaultPrevented)markProgress(id,'opened');};

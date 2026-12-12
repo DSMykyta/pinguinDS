@@ -94,8 +94,8 @@ const baseManifests = [
   glossaryManifest,
 ];
 export const pageRegistry = createPageRegistry(baseManifests);
-const viewerPages=new Set(['brands','catalog-review','glossary']);
 export function registryForRole(role){
-  if(role==='viewer')return createPageRegistry(baseManifests.filter(page=>viewerPages.has(page.id)));
+  // Viewer can use the same local authoring tools as editor; only persistent
+  // shared-data mutations and the admin Users route are restricted.
   return role==='admin'?createPageRegistry([...baseManifests,usersManifest]):pageRegistry;
 }
