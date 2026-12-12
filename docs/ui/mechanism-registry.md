@@ -16,7 +16,8 @@
 ### src/core — Тема та збереження налаштувань
 
 - `src/core/auth-api.js`
-- `src/core/access-policy.js` — глобальна політика viewer: read-only, без Google Sheets переходів, серверні canMutate; [контракт](account.md#viewer--тільки-перегляд).
+- `src/core/access-policy.js`
+  - Глобальна політика viewer: read-only, без Google Sheets переходів, серверні canMutate; [контракт](account.md#viewer--тільки-перегляд).
 - `src/core/claim-rules.js`
 - `src/core/claim-rules-source.js`
 - `src/core/clipboard.js`
