@@ -11,6 +11,7 @@
  */
 
 import { createIcon } from '../icon/icon.js';
+import { mountScrollFade } from '../scroll-fade/scroll-fade.js';
 import { createFieldFrame } from '../field/field.js';
 import { createInput } from '../input/input.js';
 import { createIconButton, setButtonColor } from '../button/button.js';
@@ -173,6 +174,8 @@ export function createListbox({
   trayChips.className = 'pg-listbox__selection-chips';
   tray.append(trayChips);
   element.append(frame.field,holder,panel,tray,support);
+  const panelFade = mountScrollFade(panel, { scrollers: [panel] });
+  const trayFade = mountScrollFade(tray, { scrollers: [tray] });
   const controller = new AbortController();
   let items = [];
   let optionsDOM = [];
@@ -591,7 +594,7 @@ export function createListbox({
     element, trigger, getValue:selection,setValue,setOptions,setError,open,close,
     focus(){trigger.focus();},
     destroy(){
-      destroyed=true;close();hideTray();controller.abort();searchField?.destroy();frame.destroy();element.remove();
+      destroyed=true;close();hideTray();panelFade.destroy();trayFade.destroy();controller.abort();searchField?.destroy();frame.destroy();element.remove();
     },
   });
 }

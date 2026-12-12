@@ -10,6 +10,7 @@
  */
 
 import { setButtonColor } from '../button/button.js';
+import { mountScrollFade } from '../scroll-fade/scroll-fade.js';
 import { createIcon } from '../icon/icon.js';
 import { positionPopup } from '../position/position-popup.js';
 import { dismissOnOutsideScroll } from '../position/dismiss-on-scroll.js';
@@ -143,6 +144,7 @@ export function createMenu({ label, id, items = [], align = 'start', disabled = 
     const node = { panel, list, parent, parentButton, buttons: [], children: new Map(),
       activeChild: null, open: false };
     allNodes.push(node);
+    node.fade = mountScrollFade(panel, { scrollers: [panel] });
     const hasSubmenus = nodeEntries.some(entry => entry.items);
 
     for (const entry of nodeEntries) {
@@ -559,7 +561,7 @@ export function createMenu({ label, id, items = [], align = 'start', disabled = 
       disposed = true;
       close();
       controller.abort();
-      for (const node of allNodes) node.panel.remove();
+      for (const node of allNodes) { node.fade.destroy(); node.panel.remove(); }
       element.remove();
     },
   });

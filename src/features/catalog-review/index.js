@@ -16,6 +16,7 @@ import { createTabs } from '../../ui/tabs/tabs.js';
 import { createCollectionView } from '../../ui/collection-view/collection-view.js';
 import { createCheckbox } from '../../ui/checkbox/checkbox.js';
 import { createBadge, createBadgeSummary } from '../../ui/badge/badge.js';
+import { canOpenSource } from '../../core/access-policy.js';
 import { createLink, createLinkGroup } from '../../ui/link/link.js';
 import { createPaginationFabContext } from '../../ui/pagination/pagination.js';
 import { createIconButton, setButtonColor, withButtonLoading } from '../../ui/button/button.js';
@@ -44,13 +45,13 @@ function getLink(row, kind) {
   return ids.length ? { href: etalonUrl(kind, ids), confirmed: row.ids.every(id => Object.hasOwn(CONFIRMED, id)) } : null;
 }
 
-export function mount(host, { localNavigation, registerLocalTabs, setSearchContext, setFooterContent, setPageFabContext, setHeaderActions }) {
+export function mount(host, { localNavigation, registerLocalTabs, setSearchContext, setFooterContent, setPageFabContext, setHeaderActions, access }) {
   const events = new AbortController();
   const view = host.ownerDocument.defaultView;
   const fixture = typeof __PG_UI_TEST__ !== 'undefined' && __PG_UI_TEST__;
   let ordered = fixture ? [...catalog] : [];
   let complete = new Set(fixture ? Object.keys(reviews).filter(id => reviews[id].completed === true) : []);
-  let loading = true, saving = false, refreshing = false, revision = 0, writable = fixture, loadError = '', hasSnapshot = false, lastRefresh = 0;
+  let loading = true, saving = false, refreshing = false, revision = 0, writable = fixture&&!access?.readOnly, loadError = '', hasSnapshot = false, lastRefresh = 0;
   const headerActions=document.createElement('div');
   configureToolbar(headerActions,{variant:'plain',density:'compact'});
   const refreshButton=createIconButton({label:'Оновити з Google Sheets',icon:'refresh',action:'refresh-catalog-review',variant:'mini',tooltip:true,onClick:()=>{
@@ -63,7 +64,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
   // Ephemeral per-record workflow, separate from the persisted audit flag.
   const progress=new Map(),progressEvents=new EventTarget();
   function markProgress(id,key){
-    if(events.signal.aborted||complete.has(id))return;
+    if(events.signal.aborted||complete.has(id)||access?.readOnly)return;
     const done=progress.get(id)??new Set();
     done.add(key);progress.set(id,done);
     progressEvents.dispatchEvent(new Event('change'));
@@ -87,7 +88,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
       const recovered=Boolean(loadError);
       let snapshotChanged=false;
       if (!fixture) {
-        const nextWritable=data.writable===true;
+        const nextWritable=!access?.readOnly&&data.writable===true;
         const priority={critical:3,high:2,medium:1};
         const nextRows=[...data.rows].sort((a,b)=>Number(b.ready)-Number(a.ready)||Number(b.available)-Number(a.available)||(priority[b.level]??0)-(priority[a.level]??0));
         snapshotChanged=writable!==nextWritable||JSON.stringify(ordered)!==JSON.stringify(nextRows);
@@ -214,7 +215,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     };
   }
   function sourceCell(row, { signal }) {
-    const urls = reviewOf(row)?.sources ?? [];
+    const urls = (reviewOf(row)?.sources ?? []).filter(url=>canOpenSource(url,access));
     return urls.length ? createLinkGroup({ links: urls.map(href => ({
       href, label: new URL(href).hostname,
     })), label: 'Джерела', signal }) : '—';
@@ -331,7 +332,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     label: tab.label, columns:tab.id==='done'?doneColumns:columns, getRowId: row => row.ids[0],
     rows: null, pageSize, getRowWeight:productCount, modes: tab.id==='pending'?['table','card']:['table'],
     modeStorageKey:'pg:v1:catalog-review:'+tab.id+':view',
-    renderCard,renderCardAction:tab.id==='pending'?renderCardAction:null,onModeChange:()=>syncContext(),
+    renderCard,renderCardAction:tab.id==='pending'&&!access?.readOnly?renderCardAction:null,onModeChange:()=>syncContext(),
   })]));
   function paint() {
     if (!loading) {

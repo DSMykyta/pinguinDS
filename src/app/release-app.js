@@ -6,6 +6,7 @@
  * ║ ПРИНЦИП: Сервер перевіряє сесію, клієнт не зберігає токени.
  * ╚
  */
+import { accessForRole } from '../core/access-policy.js';
 import { requestAuth as request } from '../core/auth-api.js';
 import { createRoleBadge } from '../features/account/role-badge.js';
 import { pageRegistry, registryForRole, normalizePathname } from './page-registry.js';
@@ -80,8 +81,8 @@ export function mountReleaseApp(host,{localWork=false}={}) {
     currentUser=user;
     rememberLocal(true);
     const registry=registryForRole(user.role);
-    replace(registry.resolve(destination)?.route??home);
-    cleanup=mountShell(host,{registry,onLogout:logout,onAccount:openAccount,accountName:user.display_name || user.username || '',accountRoleBadge:createRoleBadge(user.role)});
+    replace(registry.resolve(destination)?.route??registry.getNavigation()[0].route);
+    cleanup=mountShell(host,{registry,access:accessForRole(user.role),onLogout:logout,onAccount:openAccount,accountName:user.display_name || user.username || '',accountRoleBadge:createRoleBadge(user.role)});
   }
   async function check() {
     if (disposed||rechecking) return;

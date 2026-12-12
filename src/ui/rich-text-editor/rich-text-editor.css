@@ -119,7 +119,7 @@
   flex: 1 1 auto;
   block-size: 100%;
   min-block-size: 0;
-  --pg-rich-editor-glass-surface: var(--pg-color-surface);
+  --pg-rich-editor-surface: var(--pg-color-surface);
 }
 .pg-rich-text-editor[data-pg-layout='contained'] .pg-rich-text-editor__main {
   display: grid;
@@ -139,7 +139,7 @@
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  /* Scrolled content can clear both glass overlays, including the last line. */
+  /* Scrolled content can clear both fade overlays, including the last line. */
   padding-block-start: calc(40px + var(--pg-space-2) + var(--pg-space-4));
   padding-block-end: calc(var(--pg-space-4) + 44px);
 }
@@ -152,28 +152,13 @@
   align-self: start;
   position: relative;
   inset-block-start: auto;
-  --pg-rich-editor-header-surface: var(--pg-rich-editor-glass-surface);
-  /* The translucent blur belongs to the fading overlay, not this hard-edged box. */
+  --pg-rich-editor-header-surface: var(--pg-rich-editor-surface);
+  --pg-scroll-fade-surface: var(--pg-rich-editor-header-surface);
+  /* Shared Scroll Fade owns the opaque surface and its fading extension. */
   background: transparent;
 }
-.pg-rich-text-editor[data-pg-layout='contained'] .pg-rich-text-editor__header::before {
-  content: '';
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 0;
-  inset-block-end: calc(-1 * var(--pg-glass-edge-extent));
-  z-index: -1;
-  pointer-events: none;
-  border-radius: var(--pg-radius-md) var(--pg-radius-md) 0 0;
-  background: color-mix(in srgb, var(--pg-rich-editor-header-surface) var(--pg-glass-edge-tint), transparent);
-  -webkit-backdrop-filter: blur(var(--pg-glass-edge-blur));
-  backdrop-filter: blur(var(--pg-glass-edge-blur));
-  /* Both tint and backdrop blur dissolve instead of ending at a straight edge. */
-  -webkit-mask-image: var(--pg-glass-edge-mask-top);
-  mask-image: var(--pg-glass-edge-mask-top);
-}
 .pg-rich-text-editor[data-pg-layout='contained'][data-pg-mode='html'] {
-  --pg-rich-editor-glass-surface: var(--pg-color-code-surface);
+  --pg-rich-editor-surface: var(--pg-color-code-surface);
 }
 .pg-rich-text-editor[data-pg-layout='contained'] .pg-rich-text-editor__notice {
   grid-area: 2 / 1;
@@ -184,28 +169,14 @@
   position: relative;
   z-index: 2;
   isolation: isolate;
+  --pg-scroll-fade-surface: var(--pg-rich-editor-surface);
 }
-/* Same softened glass as the header, fading upward into the scrolled document.
- * The footer is overlaid, not an opaque end to the document viewport. */
-.pg-rich-text-editor[data-pg-layout='contained'] .pg-rich-text-editor__stats-host::before {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: calc(-1 * var(--pg-glass-edge-extent));
-  inset-block-end: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--pg-rich-editor-glass-surface) var(--pg-glass-edge-tint), transparent);
-  -webkit-backdrop-filter: blur(var(--pg-glass-edge-blur));
-  backdrop-filter: blur(var(--pg-glass-edge-blur));
-  -webkit-mask-image: var(--pg-glass-edge-mask-bottom);
-  mask-image: var(--pg-glass-edge-mask-bottom);
-}
+/* The footer uses the shared upward fade; no backdrop blur. */
 
 
 .pg-rich-text-editor__format-reel { inline-size: 17px; }
 .pg-rich-text-editor__format-md { font-size: 10px; font-weight: 650; line-height: 1; }
-.pg-rich-text-editor[data-pg-mode='markdown'][data-pg-layout='contained'] { --pg-rich-editor-glass-surface: var(--pg-color-selected); }
+.pg-rich-text-editor[data-pg-mode='markdown'][data-pg-layout='contained'] { --pg-rich-editor-surface: var(--pg-color-selected); }
 .pg-rich-text-editor__stats-host { display: flex; align-items: center; justify-content: space-between; }
 .pg-rich-text-editor__format-menu { margin-inline-start: auto; margin-inline-end: var(--pg-space-4); }
 .pg-rich-text-editor__format-menu { --pg-button-quiet-ink: var(--pg-color-text-muted); }

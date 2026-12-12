@@ -20,7 +20,7 @@
   /* Perspective can expand projected corners beyond the layout box. */
   padding: var(--pg-foil-clearance, clamp(var(--pg-space-4), 6%, var(--pg-space-8)));
   overflow: clip;
-  perspective: 900px;
+  perspective: 1100px;
   --pg-foil-return-duration: calc(var(--pg-motion-spatial-slow-duration) * 2);
 }
 .pg-holographic-foil[data-pg-palette='spectrum'] {
@@ -44,10 +44,10 @@
     linear-gradient(to bottom, transparent, var(--pg-color-foil-highlight) 1.5px, var(--pg-color-foil-highlight) calc(100% - 1.5px), transparent);
   mask-composite: intersect;
   transform: rotateX(0deg) rotateY(0deg);
-  transition: transform var(--pg-foil-return-duration) var(--pg-motion-spatial-ease);
+  transition: transform var(--pg-foil-tilt-duration) var(--pg-foil-tilt-ease);
 }
 .pg-holographic-foil[data-pg-enabled='true'][data-pg-interactive='true'][data-pg-tilt='true'] .pg-holographic-foil__surface {
-  transform: rotateX(var(--pg-foil-rotate-x, 0deg)) rotateY(var(--pg-foil-rotate-y, 0deg));
+  transform: rotateX(var(--pg-foil-rotate-x, 0deg)) rotateY(var(--pg-foil-rotate-y, 0deg)) scale(var(--pg-foil-tilt-scale, 1));
 }
 .pg-holographic-foil__layer,
 .pg-holographic-foil__surface::after {
@@ -91,7 +91,7 @@
     background-position var(--pg-foil-return-duration) var(--pg-motion-spatial-ease);
 }
 .pg-holographic-foil__content { position: relative; z-index: 2; }
-.pg-holographic-foil[data-pg-tracking='true'] .pg-holographic-foil__surface,
+.pg-holographic-foil[data-pg-tracking='true'] { --pg-foil-tilt-scale: 1.018; }
 .pg-holographic-foil[data-pg-tracking='true'] .pg-holographic-foil__layer {
   transition-duration: var(--pg-motion-spatial-fast-duration);
   transition-timing-function: var(--pg-motion-spatial-fast-ease);

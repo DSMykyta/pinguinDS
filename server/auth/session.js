@@ -38,8 +38,10 @@ export function createSession({environment=process.env, accounts=createAccounts(
   return Object.freeze({
     async login(username, password, res) {
       secret();
-      const account = await accounts.login(username, password);
-      if (!account) return null;
+      const authenticated = await accounts.login(username, password);
+      if (!authenticated) return null;
+      // Only explicit credential login, never a cookie verification or refresh.
+      const account = await accounts.recordLogin(authenticated);
       res.setHeader('Set-Cookie', [
         cookie(accessCookie, issue(account,'access',accessAge),accessAge),
         cookie(refreshCookie, issue(account,'refresh',refreshAge),refreshAge),

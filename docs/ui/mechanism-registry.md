@@ -16,6 +16,8 @@
 ### src/core — Тема та збереження налаштувань
 
 - `src/core/auth-api.js`
+- `src/core/access-policy.js`
+  - Глобальна політика viewer: read-only, без Google Sheets переходів, серверні canMutate; [контракт](account.md#viewer--тільки-перегляд).
 - `src/core/claim-rules.js`
 - `src/core/claim-rules-source.js`
 - `src/core/clipboard.js`
@@ -89,7 +91,7 @@
 - `src/features/catalog-review/manifest.js`
 - `src/features/catalog-review/catalog.json`
 - `src/features/catalog-review/reviews.json`
-- [Контракт](catalog-review.md): існуючі Tabs, CollectionView, Checkbox, Badge, Link, Pagination, Clipboard; feature CSS лише для групування бейджів і посилань, без нового табличного UI.
+- [Контракт](catalog-review.md): існуючі Tabs, CollectionView, Checkbox, Badge, Link, Pagination, Clipboard; feature CSS лише для групування бейджів і посилань, без нового табличного UI. Ідентичність 12.12.2026: постійний восьмизначний `local_id`, вихідні XML ID у `offer_ids`, `etalon_id` окремий; нові імпорти не перегенеровують ключі.
 
 ### src/features/table-generator — Незалежний документ складу
 
@@ -151,6 +153,10 @@
 - `src/features/tools/focus-carousel-demo.js`
 - `src/features/tools/holographic-foil-demo.css`
 - `src/features/tools/holographic-foil-demo.js`
+- `src/features/tools/scroll-fade-demo.js`
+- `src/features/tools/scroll-fade-demo.css`
+- `src/features/tools/stamp-demo.js`
+- `src/features/tools/stamp-demo.css`
 - `src/features/tools/image-field-demo.css`
 - `src/features/tools/image-field-demo.js`
 - `src/features/tools/index.js`
@@ -250,6 +256,7 @@
 
 - `src/ui/button/button.css`
 - `src/ui/button/button.js`
+- [Hold to Confirm](hold-to-confirm.md): opt-in шарм `mountButtonHoldConfirm()` на чинних Button/IconButton; визначена заливка, скасування, доступна альтернатива через Confirm; демо Button. Не є Loading або новим skin.
 - [Контракт Button](button.md) та [інвентар](button-inventory.md). Явний `foreground:'white'` для solid — спільний опційний API; копіювання картки catalog-review, демо Button, state layers від semantic solid ([кольори](semantic-colors.md)). `setButtonLoading` / `withButtonLoading`: сім центрованих морф-фігур Material 3, 22px або 18px mini; reduced motion — статична фігура. Production: активна кнопка Dialog (включно з Workspace Refresh), `refresh-glossary` і `refresh-e-additives` у Header, копіювання описів catalog-review (картка й таблиця, від запиту до Clipboard); демо: `button-demo.js`. Регресії refresh: `tests/e2e/material-loading.spec.js` ([984648ec](https://github.com/DSMykyta/pinguinV5/commit/984648ec4d486dff77fba418d58365c6ec0edec7)).
 
 ### src/ui/cell-editor — Floating Cell Editor, редагування без reflow
@@ -355,6 +362,7 @@ Native top layer, світлий за темою veil і спільні Material
 
 - `src/ui/holographic-foil/holographic-foil.css`
 - `src/ui/holographic-foil/holographic-foil.js`
+- [Ticket motion](holographic-foil.md#ticket-motion--2026-12-12-замінює-попередні-параметри-руху): ±6°, 1100px, 1.018, 220ms; оптичний матеріал не змінено.
 
 ### src/ui/icon — Material Symbols та API іконок
 
@@ -474,6 +482,18 @@ Native top layer, світлий за темою veil і спільні Material
 - `src/ui/rich-text-editor/stats.js`
 - `src/ui/rich-text-editor/toolbar.js`
 
+### src/ui/stamp — Перфорована статична форма поштової марки
+
+- `src/ui/stamp/stamp.js`
+- `src/ui/stamp/stamp.css`
+- [Контракт](stamp.md): demo-only, кандидат четвертого подання; CollectionView не змінено для Stamp.
+
+### src/ui/scroll-fade — Динамічні градієнтні краї прокрутки
+
+- `src/ui/scroll-fade/scroll-fade.js`
+- `src/ui/scroll-fade/scroll-fade.css`
+- [Контракт](scroll-fade.md): plain/anchored/self, без скла; contained RichTextEditor, Listbox (panel/tray), Combobox, Menu, CollectionView (фільтри/плитки/низ таблиці) та демо «Ефекти».
+
 ### src/ui/scrollbar — Глобальний scrollbar, синхронізована вертикальна смуга на краю Shell
 
 - `src/ui/scrollbar/scrollbar.css`
@@ -590,6 +610,10 @@ Native top layer, світлий за темою veil і спільні Material
 - [Focus Carousel](focus-carousel.md) — фокус від положення в scrollport, незалежний від Section Navigator.
 - [Holographic Foil](holographic-foil.md) — окремий оптичний матеріал, не дублює CloudGradient або PhotoCharm.
 
+## Глобальні серверні механізми — дизайн
+
+- [Activity Audit](../activity-audit.md) — IMPLEMENTED / OPEN: `server/integrations/activity-audit.js` — єдина серверна атрибуція від Accounts/Session, audit_by, приватний ActivityLog, durable intent/committed/uncertain. Споживачі: Catalog Review, Glossary writer, Accounts mutations та явний login (last_login).
+
 ## Припарковані механізми (не імпортувати)
 
 [Архів 13.11.2026](../../trash/2026-11-13-decorative-effects/README.md): AnimatedGradient (радіальні рухомі поля), Sparkles (іскри), CloudGradient Aurora (багатоколірна експериментальна хмара). Активна одноколірна CloudGradient — спільний renderer для входу й вітання. Перед новим аналогічним ефектом перевірити архів і причину відключення. Відновлення тільки за відповідним запитом, не автоматично.
@@ -632,3 +656,5 @@ ServingForms: єдиний `servingFormKey()` у `src/core/glossary.js`; `aliase
 - Довідка E-номерів: при недоступній операції читання документа дозволено окремий Markdown-експорт лише загальнодоступних довідкових фактів; не fallback для приватних даних або відмови авторизації. Спільний Dialog, без CSS.
 
 - `createAsideFab().hasActions()` — видимість лише за явної функціональної дії/вибору; контекстні посилання не стають FAB-командами. `fabAction.disabled` блокує штатну кнопку до готовності. /users використовує прямий FAB для створення.
+
+- Accounts: `server/auth/accounts.js` — послідовна видача постійного тризначного Users.id (101–999), атомарна резервація ID та логіна, сумісний reader legacy ID; [контракт](account.md#числові-id-акаунтів--12122026).

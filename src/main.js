@@ -43,6 +43,8 @@ import './ui/workspace-layout/workspace-layout.css';
 import './ui/section-navigator/section-navigator.css';
 import './ui/field/field.css';
 import './ui/scrollbar/scrollbar.css';
+import './ui/scroll-fade/scroll-fade.css';
+import './ui/stamp/stamp.css';
 import './ui/input/input.css';
 import './ui/select/select.css';
 import './ui/combobox/combobox.css';

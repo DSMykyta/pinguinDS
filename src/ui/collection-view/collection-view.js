@@ -12,6 +12,7 @@
  */
 
 import { createViewSwitch } from '../view-switch/view-switch.js';
+import { mountScrollFade } from '../scroll-fade/scroll-fade.js';
 import { createStoredChoice } from '../../core/preferences.js';
 import { createCheckbox } from '../checkbox/checkbox.js';
 import { createMenu } from '../menu/menu.js';
@@ -74,7 +75,7 @@ export function createCollectionView({
   label,rows=null,columns,getRowId=row=>row.id,renderTile,renderCard,renderCardAction=null,tileColumns=null,
   modes=['table'],initialMode='table',modeStorageKey=null,initialSort=null,
   selectable=false,rowActions=[],pageSize=25,density='compact',errorPresentation=null,getRowWeight=null,
-  onModeChange,onSortChange,onSelectionChange,onRowAction,onEditRow,onEditCell,onDensityChange,onFiltersChange,onPresentationChange,
+  onModeChange,onSortChange,onSelectionChange,onRowAction,onEditRow,onEditCell,onDensityChange,onFiltersChange,onPresentationChange,rowActionLabel='Редагувати',
 }={}) {
   if(typeof label!=='string'||!label.trim())throw new TypeError('Collection label is required');
   if(typeof getRowId!=='function')throw new TypeError('getRowId must be a function');
@@ -396,6 +397,8 @@ export function createCollectionView({
   table.append(caption,thead,tbody);
   tableScroller.append(table);
   element.append(tableScroller,tiles,cardStage,cardActionHost,empty);
+  const tileFade = mountScrollFade(tiles, { scrollers: [tiles] });
+  const tableFade = mountScrollFade(tableScroller, { scrollers: [tableScroller], edges: 'bottom' });
   // Pagination has exactly one visual owner: the Shell Footer. Never append it to Main.
 
   function closeHeaders() {
@@ -666,7 +669,7 @@ export function createCollectionView({
           span.dataset.pgAction='row-edit';
           span.setAttribute('role','button');
           span.tabIndex=0;
-          span.setAttribute('aria-label','Редагувати: '+String(row.name??id));
+          span.setAttribute('aria-label',rowActionLabel+': '+String(row.name??id));
           span.addEventListener('click',event=>editFromName(event,span,row),
             {signal:rowController.signal});
           span.addEventListener('dblclick',cancelPendingEdit,
@@ -734,7 +737,7 @@ export function createCollectionView({
           const open=document.createElement('button');
           open.type='button';
           open.className='pg-collection-view__tile-open';
-          open.setAttribute('aria-label','Редагувати: '+String(row.name??id));
+          open.setAttribute('aria-label',rowActionLabel+': '+String(row.name??id));
           open.addEventListener('click',()=>onEditRow(row),{signal:rowController.signal});
           const openTarget=tile.querySelector('[data-pg-tile-open-target]')??surface;
           if(openTarget!==wrapper)openTarget.classList.add('pg-collection-view__tile-open-target');
@@ -959,7 +962,7 @@ export function createCollectionView({
     destroy(){
       for(const {control} of headers.values())control.destroy();
       cellEditor?.destroy();controller.abort();cleanupRows();allCheckbox?.destroy();
-      bodyMotion.destroy();clearCardCloud();clearErrorCloud();clearLoader();pageControl.destroy();switcher?.destroy();headerActions.remove();element.remove();
+      tileFade.destroy();tableFade.destroy();bodyMotion.destroy();clearCardCloud();clearErrorCloud();clearLoader();pageControl.destroy();switcher?.destroy();headerActions.remove();element.remove();
     },
   });
 }

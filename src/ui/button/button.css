@@ -1173,3 +1173,28 @@
 @media (prefers-reduced-motion: reduce) {
   .pg-icon-button[data-pg-icon-motion] > .pg-icon { animation: none; }
 }
+
+
+/* Hold to Confirm is a state layer on the existing button, not a skin. */
+:is(.pg-button, .pg-icon-button)[data-pg-hold-confirm]:not([data-pg-loading='true']) {
+  background-image: linear-gradient(color-mix(in srgb, currentColor 28%, transparent),
+    color-mix(in srgb, currentColor 28%, transparent));
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: var(--pg-button-hold-progress, 0%) 100%;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+:is(.pg-button, .pg-icon-button)[data-pg-hold-confirm='idle']:not([data-pg-loading='true']) {
+  transition: background-size var(--pg-motion-effects-fast-duration) var(--pg-motion-effects-ease),
+    background-color var(--pg-motion-effects-fast-duration) var(--pg-motion-effects-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.pg-button, .pg-icon-button)[data-pg-hold-confirm]:not([data-pg-loading='true']) {
+    transition: none;
+  }
+  :is(.pg-button, .pg-icon-button)[data-pg-hold-confirm='holding']:not([data-pg-loading='true']) {
+    background-size: 12% 100%;
+  }
+}

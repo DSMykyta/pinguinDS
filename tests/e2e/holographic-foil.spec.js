@@ -50,6 +50,15 @@ test('one printed card follows the pointer without an autonomous loop', async ({
   await page.mouse.move(box.x + box.width * .85, box.y + box.height * .7);
   await expect.poll(() => layer.evaluate(node => parseFloat(getComputedStyle(node).backgroundPositionX))).toBeGreaterThan(parseFloat(left) + 30);
   await expect.poll(() => surface.evaluate(node => getComputedStyle(node).transform)).not.toBe('matrix(1, 0, 0, 1, 0, 0)');
+  await expect(card).toHaveCSS('perspective', '1100px');
+  const tilt = await card.evaluate(node => ({
+    x: parseFloat(node.style.getPropertyValue('--pg-foil-rotate-x')),
+    y: parseFloat(node.style.getPropertyValue('--pg-foil-rotate-y')),
+    scale: getComputedStyle(node).getPropertyValue('--pg-foil-tilt-scale').trim(),
+  }));
+  expect(Math.abs(tilt.x)).toBeLessThanOrEqual(6);
+  expect(Math.abs(tilt.y)).toBeLessThanOrEqual(6);
+  expect(tilt.scale).toBe('1.018');
   const bounds = await layer.evaluate(node => ({ width: node.offsetWidth, parent: node.parentElement.clientWidth, left: node.offsetLeft }));
   expect(bounds.width).toBe(bounds.parent);
   expect(bounds.left).toBe(0);
@@ -86,9 +95,9 @@ test('card stays inside its reserved region and tracking transitions remain inte
     for (const [x, y] of [[.08,.08],[.92,.08],[.92,.92],[.08,.92]]) {
       await page.mouse.move(box.x + box.width*x, box.y + box.height*y);
       await expect(card).toHaveAttribute('data-pg-tracking', 'true');
-      await expect(surface).toHaveCSS('transition-duration', '0.15s');
+      await expect(surface).toHaveCSS('transition-duration', '0.22s');
       await expect(layer).toHaveCSS('transition-duration', '0.15s');
-      await page.waitForTimeout(180);
+      await page.waitForTimeout(250);
       const inner = await surface.boundingBox();
       const outer = await card.boundingBox();
       expect(inner.x).toBeGreaterThanOrEqual(outer.x - 1);
@@ -98,10 +107,10 @@ test('card stays inside its reserved region and tracking transitions remain inte
     }
     await page.mouse.move(1, 1);
     await expect(card).not.toHaveAttribute('data-pg-tracking', 'true');
-    await expect(surface).toHaveCSS('transition-duration', '0.84s');
+    await expect(surface).toHaveCSS('transition-duration', '0.22s');
     await page.mouse.move(box.x + box.width*.85, box.y + box.height*.5);
     await expect(card).toHaveAttribute('data-pg-tracking', 'true');
-    await expect(surface).toHaveCSS('transition-duration', '0.15s');
+    await expect(surface).toHaveCSS('transition-duration', '0.22s');
     await page.mouse.move(1, 1);
     await expect(layer).toHaveCSS('background-position', '50% 50%');
   }

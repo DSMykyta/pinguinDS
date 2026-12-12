@@ -20,7 +20,7 @@ import { configureToolbar } from '../../ui/toolbar/toolbar.js';
 import { openGlossaryRecordDialog } from './record-dialog.js';
 import { showToast } from '../../ui/toast/toast.js';
 
-export function createGlossaryView({onAvailabilityChange}={}){
+export function createGlossaryView({onAvailabilityChange,access}={}){
   const controller=new AbortController(),{signal}=controller;
   const status=document.createElement('p');status.setAttribute('role','status');
   const columns=[{key:'ua',label:'Українська',primary:true},{key:'ru',label:'Російська'},{key:'en',label:'Англійська'},
@@ -34,12 +34,13 @@ export function createGlossaryView({onAvailabilityChange}={}){
   configureToolbar(recovery,{variant:'plain',density:'compact'});
   const importButton=document.createElement('button');importButton.type='button';importButton.className='pg-button pg-button--secondary pg-button--compact';importButton.textContent='Імпортувати CSV';
   const retryButton=document.createElement('button');retryButton.type='button';retryButton.className='pg-button pg-button--secondary pg-button--compact';retryButton.textContent='Повторити підключення';
-  recovery.append(importButton,retryButton);
+  if(!access?.readOnly)recovery.append(importButton);
+  recovery.append(retryButton);
   const collection=createCollectionView({label:'Терміни',columns,pageSize:25,
     initialSort:pageControls.initialSort,density:pageControls.initialDensity,
     errorPresentation:{tone:'tertiary',recovery},
     onSortChange:pageControls.onSortChange,onDensityChange:pageControls.onDensityChange,
-    onEditRow:row=>openRecord(row.id),
+    onEditRow:access?.readOnly?undefined:row=>openRecord(row.id),
     onPresentationChange:(_next,_previous,controlsChanged)=>{if(controlsChanged)onAvailabilityChange?.();}});
   pageControls.bind(collection);
   const file=document.createElement('input');file.type='file';file.accept='.csv,text/csv';file.multiple=true;file.hidden=true;
@@ -76,7 +77,7 @@ export function createGlossaryView({onAvailabilityChange}={}){
   }
   let editorOpen=false;
   async function openRecord(id=null){
-    if(editorOpen)return;
+    if(editorOpen||access?.readOnly)return;
     const entry=id===null?null:getGlossary()?.entries.find(t=>t.id===id);
     if(id!==null&&!entry)return;
     editorOpen=true;
@@ -86,6 +87,7 @@ export function createGlossaryView({onAvailabilityChange}={}){
   }
   const fabAction={label:'Додати запис',icon:'plus',popup:'dialog',onActivate:()=>void openRecord()};
   file.addEventListener('change',async()=>{
+    if(access?.readOnly)return;
     try{
       let terms=null,servingForms=null,units=null,invariants=null,corrections=null;
       const extra={};
@@ -115,10 +117,10 @@ export function createGlossaryView({onAvailabilityChange}={}){
     }catch(error){if(!signal.aborted)showToast('Не вдалося імпортувати Глосарій: '+error.message,{type:'error'});}
     finally{file.value='';}
   },{signal});
-  collection.element.append(file);render();
+  if(!access?.readOnly)collection.element.append(file);render();
   return Object.freeze({element:collection.element,headerActions,footerContent:collection.footerContent,
     isAvailable:collection.hasCollectionControls,
-    getAsideContext:()=>({title:'Глосарій',controls:pageControls.asideControls,fabAction}),
+    getAsideContext:()=>({title:'Глосарій',controls:pageControls.asideControls,fabAction:access?.readOnly?null:fabAction}),
     getSearchContext:pageControls.getSearchContext,getPageFabContext:pageControls.getPageFabContext,
     render,destroy(){controller.abort();headerActions.remove();collection.destroy();pageControls.destroy();}});
 }

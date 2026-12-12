@@ -1,0 +1,66 @@
+/*
+ * ╔════════════════════════════════════════════════════════════════════════════════════════════╗
+ * ║ PINGUIN NEXT — SCROLL FADE
+ * ╠════════════════════════════════════════════════════════════════════════════════════════════╣
+ * ║ ПРИЗНАЧЕННЯ: Єдині градієнтні краї прокрутки.
+ * ║ ЗАЛЕЖНОСТІ: Семантичні токени, scroll-fade.js.
+ * ║ ПУБЛІЧНИЙ API: data-pg-scroll-fade, data-pg-scroll-fade-anchor.
+ * ║ ПРИНЦИП: Без скла, маскування тексту та зміни scrollport.
+ * ╚════════════════════════════════════════════════════════════════════════════════════════════╝
+ */
+
+[data-pg-scroll-fade='plain'] { position: relative; isolation: isolate; }
+:where([data-pg-scroll-fade='self']) { position: relative; }
+:is([data-pg-scroll-fade='plain'], [data-pg-scroll-fade='self'])::before,
+:is([data-pg-scroll-fade='plain'], [data-pg-scroll-fade='self'])::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  border-radius: inherit;
+}
+[data-pg-scroll-fade='plain']::before,
+[data-pg-scroll-fade='plain']::after {
+  left: var(--pg-scroll-fade-gutter-left, 0px);
+  right: var(--pg-scroll-fade-gutter-right, 0px);
+}
+[data-pg-scroll-fade='self']::before,
+[data-pg-scroll-fade='self']::after {
+  left: 0;
+  right: 0;
+  border-radius: 0;
+}
+:is([data-pg-scroll-fade='plain'], [data-pg-scroll-fade='self'])::before {
+  height: var(--pg-scroll-fade-top, 0px);
+  background: linear-gradient(to bottom, var(--pg-scroll-fade-surface, var(--pg-color-surface)), transparent);
+}
+:is([data-pg-scroll-fade='plain'], [data-pg-scroll-fade='self'])::after {
+  height: var(--pg-scroll-fade-bottom, 0px);
+  background: linear-gradient(to top, var(--pg-scroll-fade-surface, var(--pg-color-surface)), transparent);
+}
+[data-pg-scroll-fade='plain']::before { top: 0; }
+[data-pg-scroll-fade='plain']::after { bottom: 0; }
+[data-pg-scroll-fade='self']::before { top: var(--pg-scroll-fade-offset, 0px); }
+[data-pg-scroll-fade='self']::after {
+  top: calc(var(--pg-scroll-fade-offset, 0px) + var(--pg-scroll-fade-viewport, 0px) - var(--pg-scroll-fade-bottom, 0px));
+}
+[data-pg-scroll-fade-anchor]::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+}
+[data-pg-scroll-fade-anchor='top']::before {
+  inset-block-start: 0;
+  inset-block-end: calc(-1 * var(--pg-scroll-fade-top, 0px));
+  background: linear-gradient(to bottom, var(--pg-scroll-fade-surface, var(--pg-color-surface)) 0,
+    var(--pg-scroll-fade-surface, var(--pg-color-surface)) calc(100% - var(--pg-scroll-fade-top, 0px)), transparent 100%);
+}
+[data-pg-scroll-fade-anchor='bottom']::before {
+  inset-block-start: calc(-1 * var(--pg-scroll-fade-bottom, 0px));
+  inset-block-end: 0;
+  background: linear-gradient(to top, var(--pg-scroll-fade-surface, var(--pg-color-surface)) 0,
+    var(--pg-scroll-fade-surface, var(--pg-color-surface)) calc(100% - var(--pg-scroll-fade-bottom, 0px)), transparent 100%);
+}

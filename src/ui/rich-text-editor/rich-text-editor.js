@@ -23,6 +23,7 @@ import { mountEditorCopy, serializeEditorSelection } from './copy.js';
 import { markdownToHtml, htmlToMarkdown } from './markdown.js';
 import { mountSourceSyntax } from './source-syntax.js';
 import { mountEditorActions } from './actions.js';
+import { mountScrollFade } from '../scroll-fade/scroll-fade.js';
 
 let nextId = 0;
 
@@ -94,6 +95,10 @@ export function createRichTextEditor({
   element.append(main);
 
   const syntax = code ? mountSourceSyntax({ main, source }) : null;
+  const scrollFade = layout === 'contained' ? mountScrollFade(main, {
+    scrollers: [input, source], topAnchor: header, bottomAnchor: statusHost,
+    maxFadeHeight: 22,
+  }) : null;
   const aborter = new AbortController();
   const subscribers = new Set();
   let destroyed = false;
@@ -154,6 +159,7 @@ export function createRichTextEditor({
   function emit() {
     if (destroyed) return;
     syntax?.refresh(mode);
+    scrollFade?.refresh();
     for (const subscriber of subscribers) subscriber();
     onChange?.({ html: getHTML(), text: getText(), mode, format });
   }
@@ -348,6 +354,7 @@ export function createRichTextEditor({
       aborter.abort();
       sourceSizeObserver?.disconnect();
       syntax?.dispose();
+      scrollFade?.destroy();
       for (const view of views) view.dispose();
       subscribers.clear();
       element.remove();

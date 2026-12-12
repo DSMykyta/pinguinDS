@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { createGlossary,TERM_COLUMNS,INVARIANT_COLUMNS,CORRECTION_COLUMNS,FORM_COLUMNS } from '../../src/core/glossary.js';
 import { E_ADDITIVE_COLUMNS } from '../../src/core/e-additives.js';
 import { MORPHOLOGY_SHEET_COLUMNS, CONNECTOR_COLUMNS, NORMALIZATION_COLUMNS } from '../../src/core/glossary-rules.js';
+import { createActivityAudit } from './activity-audit.js';
 import { planGlossaryMutation,planServingFormEdit,createGlossaryWriter } from './glossary-writer.js';
 
 const fixture=()=>({terms:[TERM_COLUMNS,['1','ingredient','кава','кофе','coffee'],['2','vitamin','Вітамін C','Витамин C','Vitamin C','','','','vitamins','1','vitamin.c']],
@@ -114,8 +115,9 @@ test('new notation registries receive new IDs while legacy migration copies are 
 const reverseRegistry=rows=>rows.map(row=>['',...rows[0].map((_,i)=>row[rows[0].length-1-i]??'')]);
 const environment={GLOSSARY_WRITE_ENABLED:'1',SPREADSHEET_ID_TRANSLATIONS:'1WDVxIN6WYeZjYlcJNWQFeMh92NxymvqOVOKB5kuBtbQ'};
 function mockWriter(sheetRows){
-  const writes=[];
-  const writer=createGlossaryWriter({environment,authorize:()=>true,getAccessToken:()=> 'mock-token',fetcher:async(url,options)=>{
+  const writes=[],events=[];
+  const activity=createActivityAudit({append:async event=>events.push(event)});
+  const writer=createGlossaryWriter({environment,authorize:()=>true,activity,getAccessToken:()=> 'mock-token',fetcher:async(url,options)=>{
     if(options.method==='POST'){writes.push(...JSON.parse(options.body).requests);return {ok:true,json:async()=>({})};}
     const parsed=new URL(url);
     if(parsed.pathname.endsWith('/values:batchGet')){
@@ -124,7 +126,7 @@ function mockWriter(sheetRows){
     if(parsed.pathname.includes('/values/'))return {ok:true,json:async()=>({values:sheetRows.EAdditives})};
     return {ok:true,json:async()=>({developerMetadata:[]})};
   }});
-  return {writer,writes};
+  return {writer,writes,events};
 }
 const fullSheets=()=>{
   const initial=fixture();
@@ -137,8 +139,10 @@ function changedCell(writes,column,rowIndex=1){
 test('EAdditive writer resolves physical columns and preserves stable code and spacers',async()=>{
   const expected=['E100','Куркумін','Куркумин','Curcumin','','','','https://example.com','Барвник','','',''];
   const data=[...expected];data[E_ADDITIVE_COLUMNS.indexOf('name_uk')]='Куркумін новий';
-  const raw=reverseRegistry([E_ADDITIVE_COLUMNS,expected]),{writer,writes}=mockWriter({EAdditives:raw});
-  await writer({local:true},{action:'editEAdditive',expected,data});
+  const raw=reverseRegistry([E_ADDITIVE_COLUMNS,expected]),{writer,writes,events}=mockWriter({EAdditives:raw});
+  await writer({id:'editor-1',role:'editor'},{action:'editEAdditive',expected,data});
+  assert.deepEqual(events.map(e=>[e.action,e.entity_id,e.status]),[['glossary.e_additive.edit','EAdditives:E100','intent'],['glossary.e_additive.edit','EAdditives:E100','committed']]);
+  assert.ok(!JSON.stringify(events).includes('Куркумін'));
   assert.deepEqual(changedCell(writes,raw[0].indexOf('name_uk')),{stringValue:'Куркумін новий'});
   assert.ok(!writes.some(r=>[0,raw[0].indexOf('e_code')].includes(r.updateCells?.start.columnIndex)));
 });
@@ -148,17 +152,20 @@ test('term and serving form writes map physical header keys rather than position
   const expectedForm=createGlossary(fixture()).servingForms[0],form=[...expectedForm];form[FORM_COLUMNS.indexOf('aliases_en')]='gel capsule';
   for(const key of Object.keys(sheets))sheets[key]=reverseRegistry(sheets[key]);
   const term=mockWriter(sheets);
-  await term.writer({local:true},{action:'edit',id:'1',expected,draft});
+  await term.writer({id:'editor-1',role:'editor'},{action:'edit',id:'1',expected,draft});
   assert.deepEqual(changedCell(term.writes,sheets.Terms[0].indexOf('name_en')),{stringValue:'cocoa'});
   assert.ok(!term.writes.some(r=>[0,sheets.Terms[0].indexOf('local_id')].includes(r.updateCells?.start.columnIndex)));
   const serving=mockWriter(sheets);
-  await serving.writer({local:true},{action:'editServingForm',expected:expectedForm,data:form});
+  await serving.writer({id:'editor-1',role:'editor'},{action:'editServingForm',expected:expectedForm,data:form});
   assert.deepEqual(changedCell(serving.writes,sheets.ServingForms[0].indexOf('aliases_en')),{stringValue:'gel capsule'});
   assert.ok(!serving.writes.some(r=>[0,sheets.ServingForms[0].indexOf('local_id'),sheets.ServingForms[0].indexOf('system_key')].includes(r.updateCells?.start.columnIndex)));
   const add=mockWriter(sheets);
-  await add.writer({local:true},{action:'add',draft});
+  await add.writer({id:'editor-1',role:'editor'},{action:'add',draft});
   const cells=add.writes.find(r=>r.appendCells).appendCells.rows[0].values;
   assert.equal(cells[sheets.Terms[0].indexOf('local_id')].userEnteredValue.numberValue,3);
   assert.equal(cells[sheets.Terms[0].indexOf('name_en')].userEnteredValue.stringValue,'cocoa');
   assert.deepEqual(cells[0],{});
+  assert.equal(term.events[1].action,'glossary.entry.edit');
+  assert.equal(serving.events[1].action,'glossary.form.edit');
+  assert.equal(add.events[1].entity_id,'Terms:3');
 });

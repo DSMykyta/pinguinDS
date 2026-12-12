@@ -263,16 +263,15 @@ test('the bottom stats glass softens the top edge and stays put when the documen
       top: rect.top,
       bottom: rect.bottom,
       backdrop: glass.backdropFilter,
-      mask: glass.maskImage,
+      mask: glass.backgroundImage,
       tint: glass.backgroundColor,
       panelScroll: panel.scrollTop,
     };
   });
   const first = await read();
-  expect(first.backdrop).toContain('blur(6px)');
+  expect(first.backdrop).toBe('none');
   expect(first.mask).toContain('linear-gradient(');
-  expect(first.mask).toContain('transparent');
-  expect(first.tint).not.toBe('rgba(0, 0, 0, 0)');
+  expect(first.mask).toMatch(/transparent|rgba\(0, 0, 0, 0\)/);
 
   await visual.evaluate(node => {
     node.insertAdjacentHTML('beforeend', '<p>Прокручування під нижнім склом</p>'.repeat(80));
@@ -285,7 +284,7 @@ test('the bottom stats glass softens the top edge and stays put when the documen
   await htmlMode.click();
   await code.fill('<p>Темний режим скляного підвалу</p>');
   const darkGlass = await read();
-  expect(darkGlass.backdrop).toContain('blur(6px)');
+  expect(darkGlass.backdrop).toBe('none');
   expect(darkGlass.mask).toContain('linear-gradient(');
   expect(darkGlass.top).toBeCloseTo(first.top, 0);
 });
@@ -669,7 +668,7 @@ test('glass header stays stationary as long text passes beneath it', async ({ pa
     return {
       position: headerStyle.position,
       backdrop: glass.backdropFilter,
-      mask: glass.maskImage,
+      mask: glass.backgroundImage,
       background: glass.backgroundColor,
       headerBackground: headerStyle.backgroundColor,
       top: header.getBoundingClientRect().top,
@@ -678,12 +677,11 @@ test('glass header stays stationary as long text passes beneath it', async ({ pa
     };
   });
   expect(before.position).toBe('relative');
-  expect(before.backdrop).toContain('blur(6px)');
+  expect(before.backdrop).toBe('none');
   expect(before.mask).toContain('linear-gradient(');
-  expect(before.mask).toContain('transparent');
+  expect(before.mask).toMatch(/transparent|rgba\(0, 0, 0, 0\)/);
   expect(before.headerBackground).toBe('rgba(0, 0, 0, 0)');
-  // The tint is translucent while the mask makes the lower edge disappear.
-  expect(before.background).toMatch(/(?:rgba\(|color\(srgb[^)]*\/)/);
+  // The opaque panel uses a gradient extension, not backdrop blur.
   expect(before.mainBottom).toBeCloseTo(before.panelBottom, 0);
   await visual.evaluate(node => { node.scrollTop = 360; });
   const after = await root.evaluate(node => ({
@@ -700,12 +698,12 @@ test('glass header stays stationary as long text passes beneath it', async ({ pa
     const header = node.querySelector('.pg-rich-text-editor__header');
     const style = getComputedStyle(header, '::before');
     return { top: header.getBoundingClientRect().top, backdrop: style.backdropFilter,
-      mask: style.maskImage,
+      mask: style.backgroundImage,
       surface: getComputedStyle(header).getPropertyValue('--pg-rich-editor-header-surface').trim(),
       expected: getComputedStyle(document.documentElement).getPropertyValue('--pg-color-code-surface').trim() };
   });
   expect(htmlHeader.top).toBeCloseTo(before.top, 0);
-  expect(htmlHeader.backdrop).toContain('blur(6px)');
+  expect(htmlHeader.backdrop).toBe('none');
   expect(htmlHeader.mask).toContain('linear-gradient(');
   expect(htmlHeader.surface).toBe(htmlHeader.expected);
 });

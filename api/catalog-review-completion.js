@@ -9,10 +9,12 @@
 import { createSheetsReviewStore, reviewError } from '../server/integrations/catalog-review-store.js';
 import { createServiceAccountToken } from '../server/integrations/glossary-source.js';
 import { session } from '../server/auth/session.js';
+import { createSheetsActivityAudit } from '../server/integrations/activity-audit.js';
 import { serveReviewCompletion } from '../server/integrations/catalog-review-handler.js';
 
 export function createHostedReviewHandler({environment=process.env,accountSession=session,
-  store=createSheetsReviewStore({getAccessToken:createServiceAccountToken(environment,globalThis.fetch,{scope:'https://www.googleapis.com/auth/spreadsheets'})})}={}){
+  getWriteToken=createServiceAccountToken(environment,globalThis.fetch,{scope:'https://www.googleapis.com/auth/spreadsheets'}),
+  store=createSheetsReviewStore({getAccessToken:getWriteToken,activity:createSheetsActivityAudit({getAccessToken:getWriteToken})})}={}){
   return function handler(req,res){
     const host=req.headers.host,env=environment;
     const production=env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main'&&
@@ -22,9 +24,9 @@ export function createHostedReviewHandler({environment=process.env,accountSessio
     const enabled=production||preview;
     let writable=false;
     const scopedStore={
-      snapshot:async()=>({...await store.snapshot(),writable}),
+      snapshot:async()=>{const data=await store.snapshot();return {...data,writable:writable&&data.writable};},
       detail:id=>store.detail(id),
-      set:(id,completed)=>store.set(id,completed)
+      set:(id,completed,actor)=>store.set(id,completed,actor)
     };
     return serveReviewCompletion(req,res,{
       store:enabled?scopedStore:null,
@@ -33,7 +35,7 @@ export function createHostedReviewHandler({environment=process.env,accountSessio
         try{account=await accountSession.read(request,response);}
         catch{throw reviewError(503,'Сервіс авторизації тимчасово недоступний. Повторіть дію.');}
         writable=['admin','editor'].includes(account?.role);
-        return request.method==='GET'?writable||account?.role==='viewer':writable;
+        return (request.method==='GET'?writable||account?.role==='viewer':writable)?account:false;
       },
       origin:enabled?'https://'+host:null
     });

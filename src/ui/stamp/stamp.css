@@ -1,0 +1,28 @@
+/*
+ * ╔════════════════════════════════════════════════════════════════════════════════════════════╗
+ * ║ PINGUIN NEXT — STAMP
+ * ╠════════════════════════════════════════════════════════════════════════════════════════════╣
+ * ║ ПРИЗНАЧЕННЯ: Форма марки і папір.
+ * ║ ЗАЛЕЖНОСТІ: Семантичні токени.
+ * ║ ПУБЛІЧНИЙ API: pg-stamp, pg-stamp__surface, pg-stamp__content.
+ * ║ ПРИНЦИП: Вміст і дії належать споживачу.
+ * ╚════════════════════════════════════════════════════════════════════════════════════════════╝
+ */
+
+.pg-stamp {
+  inline-size: min(100%, var(--pg-stamp-width, 14rem));
+  aspect-ratio: var(--pg-stamp-aspect-ratio, 4 / 5);
+  min-inline-size: 0;
+  filter: drop-shadow(0 1px 1px var(--pg-color-shadow)) drop-shadow(0 12px 22px var(--pg-color-shadow));
+}
+.pg-stamp__surface {
+  box-sizing: border-box;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: max(var(--pg-stamp-padding, 13px), calc(var(--pg-stamp-depth, 2.4%) * 1.5));
+  background: var(--pg-stamp-paper, var(--pg-color-surface));
+  color: var(--pg-stamp-ink, var(--pg-color-text-primary));
+  clip-path: var(--pg-stamp-clip);
+  overflow: hidden;
+}
+.pg-stamp__content { block-size: 100%; min-block-size: 0; min-inline-size: 0; }

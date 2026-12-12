@@ -210,6 +210,9 @@
   --pg-thinking-progress-height: var(--pg-space-1);
   --pg-thinking-progress-duration: 2s;
   /* Shared feathered glass overlay. Same values as the approved editor. */
+  /* Ticket reference: restrained physical tilt; optical foil timing is independent. */
+  --pg-foil-tilt-duration: 220ms;
+  --pg-foil-tilt-ease: cubic-bezier(.23, 1, .32, 1);
   --pg-glass-edge-blur: 6px;
   --pg-glass-edge-tint: 36%;
   --pg-glass-edge-extent: 22px;

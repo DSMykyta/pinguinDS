@@ -15,15 +15,15 @@ import { createGlossaryView } from './index.js';
 import { createEAdditivesView } from '../e-additives/index.js';
 import { createServingFormsView } from '../serving-forms/index.js';
 
-export function mount(host, { localNavigation, registerLocalTabs, setAsideContext, setSearchEntries, setSearchContext, setHeaderActions, setFooterContent, setPageFabContext }) {
+export function mount(host, { localNavigation, registerLocalTabs, setAsideContext, setSearchEntries, setSearchContext, setHeaderActions, setFooterContent, setPageFabContext, access }) {
   let active = null;
-  const glossary = createGlossaryView({onAvailabilityChange(){
+  const glossary = createGlossaryView({access,onAvailabilityChange(){
     if(active==='glossary')syncCollectionContext(glossary);
   }});
-  const forms = createServingFormsView({onAvailabilityChange(){
+  const forms = createServingFormsView({access,onAvailabilityChange(){
     if(active==='serving-forms')syncCollectionContext(forms);
   }});
-  const additives = createEAdditivesView({onAvailabilityChange(){
+  const additives = createEAdditivesView({access,onAvailabilityChange(){
     if(active==='e-additives')syncCollectionContext(additives);
   }});
   function syncCollectionContext(collection){

@@ -9,7 +9,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
-import { parseAccounts, createAccounts } from '../../server/auth/accounts.js';
+import { createActivityAudit } from '../../server/integrations/activity-audit.js';
+import { parseAccounts, createAccounts, nextAccountId } from '../../server/auth/accounts.js';
 import { createSession } from '../../server/auth/session.js';
 import { createAuthHandler } from '../../server/auth/handler.js';
 import { createHostedSheetsHandler } from '../../server/integrations/hosted-sheets.js';
@@ -47,11 +48,28 @@ test('Users schema handles current legacy header, reordered columns, disabled an
   assert.throws(()=>parseAccounts([legacyHeader,legacyRow,['4','','','editor']]),/identity/);
 });
 test('real login handler uses private Users, validates bcrypt and denies revoked/disabled session',async()=>{
-  let current=[...row],calls=0;
-  const accounts=createAccounts({environment,getAccessToken:async()=> 'test-google-token',fetcher:async(url,opts)=>{
+  let current=[...row],calls=0,loginWrites=0,failLoginWrite=false;
+  const events=[];
+  const accounts=createAccounts({environment,getAccessToken:async()=> 'test-google-token',getWriteToken:async()=> 'test-write-token',
+    activity:createActivityAudit({append:async event=>events.push(event)}),fetcher:async(url,opts)=>{
     calls++;
+    if(url.includes('?fields=')){
+      assert.equal(opts.headers.Authorization,'Bearer test-write-token');
+      return Response.json({sheets:[{properties:{sheetId:0,title:'Users'}}]});
+    }
+    if(url.endsWith(':batchUpdate')){
+      assert.equal(opts.headers.Authorization,'Bearer test-write-token');
+      const [request]=JSON.parse(opts.body).requests;
+      const update=request.updateCells;
+      assert.deepEqual(update.start,{sheetId:0,rowIndex:1,columnIndex:5});
+      assert.equal(update.fields,'userEnteredValue');
+      if(failLoginWrite)return new Response('',{status:503});
+      current[5]=update.rows[0].values[0].userEnteredValue.stringValue;
+      loginWrites++;
+      return Response.json({});
+    }
     assert.match(url,/sheets.googleapis.com\/v4\/spreadsheets\/test-users\/values\/Users$/);
-    assert.equal(opts.headers.Authorization,'Bearer test-google-token');
+    assert.ok(['Bearer test-google-token','Bearer test-write-token'].includes(opts.headers.Authorization));
     return {ok:true,json:async()=>({values:[header,current,['4'],[],[...Array(14).fill(''),'note']]})};
   }});
   const session=createSession({environment,accounts});
@@ -59,13 +77,24 @@ test('real login handler uses private Users, validates bcrypt and denies revoked
   const bad=response();await handler(req('login',{username:'test-user',password:'bad'}),bad);assert.equal(bad.statusCode,401);
   const cross=response();await handler({...req('login',{username:'test-user',password:'test-password'}),headers:{...headers,origin:'https://attacker.example'}},cross);
   assert.equal(cross.statusCode,403);
+  assert.equal(loginWrites,0);assert.equal(events.length,0);
   const res=response();await handler(req('login',{username:'TEST-USER',password:'test-password'}),res);
   assert.equal(res.statusCode,200); assert.deepEqual(res.body.user,{id:'1',username:'test-user',role:'editor',display_name:'Test User',avatar:'penguin'});
   for(const cookie of res.headers['Set-Cookie']) assert.match(cookie,/Secure; HttpOnly; SameSite=Strict/);
   assert.ok(!JSON.stringify(res.body).includes(hash));
+  assert.equal(loginWrites,1);
+  assert.equal(new Date(current[5]).toISOString(),current[5]);
+  assert.deepEqual(events.map(e=>[e.action,e.actor_id,e.status]),[['account.login','1','intent'],['account.login','1','committed']]);
+  assert.equal(JSON.parse(events[1].changes).last_login,current[5]);
   const cookies=cookieHeader(res);
   const verified=response();await handler(req('verify',{},cookies),verified);assert.equal(verified.statusCode,200);
   const refreshed=response();await handler(req('verify',{},cookies.split('; ')[1]),refreshed);assert.equal(refreshed.statusCode,200);assert.match(refreshed.headers['Set-Cookie'],/^__Host-pg-access=/);
+  assert.equal(loginWrites,1);assert.equal(events.length,2);
+  failLoginWrite=true;
+  const unavailable=response();await handler(req('login',{username:'test-user',password:'test-password'}),unavailable);
+  assert.equal(unavailable.statusCode,503);assert.equal(unavailable.headers['Set-Cookie'],undefined);
+  assert.equal(loginWrites,1);assert.equal(events.at(-1).status,'uncertain');
+  failLoginWrite=false;
   const sheet=createHostedSheetsHandler('sheet',{environment,session,getAccessToken:async()=> 'test-token',fetcher:async(url)=>{
     assert.match(url.pathname,/test-translations\/values\//);
     return {ok:true,json:async()=>({values:[['id'],['1']]})};
@@ -126,8 +155,9 @@ test('hosted glossary writes require same origin, active writer role, and an exp
 test('authenticated editor uses the existing glossary writer and stable record identity',async()=>{
   const expected=['E100','Куркумін','Куркумин','Curcumin','','','','','барвник','','',''];
   const data=[...expected];data[1]='Куркумін новий';
-  const calls=[];
+  const calls=[],events=[];
   const handler=createHostedSheetsHandler('glossary',{
+    activity:createActivityAudit({append:async e=>events.push(e)}),
     environment:{...environment,SPREADSHEET_ID_TRANSLATIONS:publicSheetBooks.translations.id,GLOSSARY_WRITE_ENABLED:'1'},
     session:{read:async()=>({id:'test',role:'editor'})},
     getAccessToken:async()=> 'readonly',
@@ -143,6 +173,7 @@ test('authenticated editor uses the existing glossary writer and stable record i
   assert.equal(res.statusCode,200);
   assert.deepEqual(res.body,{saved:true});
   assert.equal(calls.length,2);
+  assert.deepEqual(events.map(e=>[e.actor_id,e.action,e.status]),[['test','glossary.e_additive.edit','intent'],['test','glossary.e_additive.edit','committed']]);
   assert.match(calls[1].url,/:batchUpdate$/);
   const changes=JSON.parse(calls[1].body).requests;
   assert.ok(changes.every(item=>item.updateCells.start.sheetId===publicSheetBooks.translations.sheets.EAdditives));
@@ -190,15 +221,15 @@ test('admin-only user operations and self-name-only updates enforce session and 
     assert.equal((await invoke('listUsers')).statusCode,403);
     assert.equal((await invoke('createUser',{draft:{role:'admin'}})).statusCode,403);
     assert.equal((await invoke('setUserStatus',{id:'1',enabled:false})).statusCode,403);
-    assert.equal((await invoke('updateName',{display_name:'New',id:'1',role:'admin'})).statusCode,400);
-    assert.equal((await invoke('updateName',{display_name:'New'})).statusCode,200);
+    assert.equal((await invoke('updateName',{display_name:'New',id:'1',role:'admin'})).statusCode,role==='viewer'?403:400);
+    assert.equal((await invoke('updateName',{display_name:'New'})).statusCode,role==='viewer'?403:200);
   }
   actor={id:'1',role:'admin'};
   assert.equal((await invoke('listUsers')).statusCode,200);
   assert.equal((await invoke('createUser',{draft:{role:'viewer'}})).statusCode,201);
   assert.equal((await invoke('setUserStatus',{id:'2',enabled:false})).statusCode,200);
   assert.equal((await invoke('setUserStatus',{id:'2',enabled:false,role:'admin'})).statusCode,400);
-  assert.deepEqual(calls,[['name','2','New'],['name','2','New'],['list','1'],['create','1','viewer'],['status','1','2',false]]);
+  assert.deepEqual(calls,[['name','2','New'],['list','1'],['create','1','viewer'],['status','1','2',false]]);
   const cross=response();await handler({...req('createUser',{draft:{}}),headers:{...headers,origin:'https://attacker.example'}},cross);
   assert.equal(cross.statusCode,403);
 });
@@ -206,8 +237,8 @@ test('admin-only user operations and self-name-only updates enforce session and 
 test('account writes use current admin, column identity, bcrypt and only a single self-name cell',async()=>{
   const admin=[...row];admin[3]='admin';
   const rows=[header,admin];
-  let batch=[];
-  const accounts=createAccounts({environment,getAccessToken:async()=> 'read',getWriteToken:async()=> 'write',fetcher:async(url,opts)=>{
+  let batch=[];const events=[];
+  const accounts=createAccounts({environment,activity:createActivityAudit({append:async e=>events.push(e)}),getAccessToken:async()=> 'read',getWriteToken:async()=> 'write',fetcher:async(url,opts)=>{
     if(url.endsWith('/values/Users'))return {ok:true,json:async()=>({values:rows})};
     if(url.includes('?fields='))return {ok:true,json:async()=>({sheets:[{properties:{sheetId:0,title:'Users'}}]})};
     assert.match(url,/:batchUpdate$/);assert.equal(opts.headers.Authorization,'Bearer write');
@@ -220,25 +251,30 @@ test('account writes use current admin, column identity, bcrypt and only a singl
   await assert.rejects(accounts.createUser(actor,{username:'short-user',display_name:'Short',role:'editor',password:'abc12'}),e=>e.accountStatus===400);
   await assert.rejects(accounts.createUser(actor,{username:'long-user',display_name:'Long',role:'editor',password:'ї'.repeat(37)}),e=>e.accountStatus===400);
   const created=await accounts.createUser(actor,{username:'new-user',display_name:'New User',role:'editor',password:'abc123'});
-  assert.equal(created.role,'editor');assert.equal(created.passwordHash,undefined);
+  assert.equal(created.role,'editor');assert.equal(created.passwordHash,undefined);assert.equal(created.id,'101');
   assert.match(batch[0][0].addNamedRange.namedRange.namedRangeId,/^pg_user_[0-9a-f]{64}$/);
+  assert.equal(batch[0][1].appendCells.rows[0].values[0].userEnteredValue.numberValue,101);
+  assert.equal(batch[0][2].addNamedRange.namedRange.namedRangeId,'pg_account_id_101');
   const cells=batch[0][1].appendCells.rows[0].values.map(v=>v.userEnteredValue.stringValue);
   assert.equal(cells[1],'new-user');assert.equal(cells[3],'editor');assert.ok(await bcrypt.compare('abc123',cells[2]));
   assert.equal(cells[9],'');assert.equal(cells[10],'active');assert.equal(cells[11],'1');
+  await assert.rejects(accounts.updateName({...actor,role:'viewer'},'Denied'),e=>e.accountStatus===403);
   await accounts.updateName(actor,'Renamed');
   assert.deepEqual(batch[1],[{updateCells:{start:{sheetId:0,rowIndex:1,columnIndex:6},rows:[{values:[{userEnteredValue:{stringValue:'Renamed'}}]}],fields:'userEnteredValue'}}]);
   admin[3]='editor';
   await assert.rejects(accounts.listUsers(actor),e=>e.accountStatus===403);
   await assert.rejects(accounts.createUser(actor,{username:'other',display_name:'Other',role:'viewer',password:'valid-password'}),e=>e.accountStatus===403);
   assert.equal(batch.length,2);
+  assert.deepEqual(events.map(e=>e.action),['account.create','account.create','account.name','account.name']);
+  assert.ok(!JSON.stringify(events).includes('abc123')&&!JSON.stringify(events).includes('Renamed'));
 });
 
 test('disabled accounts cannot log in or restore old sessions; reactivation needs a new login',async()=>{
   const admin=[...row];admin[3]='admin';
   const member=[...row];member[0]='2';member[1]='member';member[3]='viewer';
   const rows=[header,admin,member];
-  let writes=0;
-  const accounts=createAccounts({environment,getAccessToken:async()=> 'read',getWriteToken:async()=> 'write',fetcher:async(url,opts)=>{
+  let writes=0;const events=[];
+  const accounts=createAccounts({environment,activity:createActivityAudit({append:async e=>events.push(e)}),getAccessToken:async()=> 'read',getWriteToken:async()=> 'write',fetcher:async(url,opts)=>{
     if(url.endsWith('/values/Users'))return {ok:true,json:async()=>({values:rows})};
     if(url.includes('?fields='))return {ok:true,json:async()=>({sheets:[{properties:{sheetId:0,title:'Users'}}]})};
     assert.match(url,/:batchUpdate$/);
@@ -260,6 +296,7 @@ test('disabled accounts cannot log in or restore old sessions; reactivation need
   const restored=await accounts.login('member','test-password');assert.ok(restored);
   assert.equal(restored.authVersion,original.authVersion+2);
   assert.equal(writes,2);
+  assert.deepEqual(events.map(e=>[e.action,e.entity_id,e.changes]),[['account.status','2','{"enabled":false}'],['account.status','2','{"enabled":false}'],['account.status','2','{"enabled":true}'],['account.status','2','{"enabled":true}']]);
 });
 
 test('simultaneous Users reads are coalesced without stale authorization',async()=>{
@@ -272,4 +309,13 @@ test('simultaneous Users reads are coalesced without stale authorization',async(
   const first=accounts.resolve(actor),second=accounts.resolve(actor);
   release();await Promise.all([first,second]);assert.equal(calls,1);
   current[11]=3;assert.equal(await accounts.resolve(actor),null);assert.equal(calls,2);
+});
+
+test('three-digit account IDs advance past existing rows, placeholders and durable reservations',()=>{
+  const rows=[['username','id'],['first',101],['second','105'],['','106'],['legacy','old-uuid']];
+  assert.equal(nextAccountId(rows,1),'107');
+  assert.equal(nextAccountId(rows,1,[{namedRangeId:'pg_account_id_112'}]),'113');
+  assert.equal(nextAccountId([['id']],0),'101');
+  assert.throws(()=>nextAccountId([['id'],[999]],0),{accountStatus:409});
+  assert.throws(()=>nextAccountId([['id'],[105]],0,[{name:'pg_account_id_999'}]),{accountStatus:409});
 });

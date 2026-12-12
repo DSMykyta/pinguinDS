@@ -94,3 +94,7 @@ Playwright: однакова геометрія 32×32px mini і спільно�
 Чинні споживачі: `refresh-glossary`, `refresh-e-additives` (коміт `984648ec`); Workspace Refresh уже використовує той самий механізм через Dialog. Recovery у порожній колекції та модальний BusyOverlay — інші сценарії. Перевірки success/error, aria, click guard, 18px морфінгу і геометрії додані до `tests/e2e/material-loading.spec.js`; браузерний прогін цих сценаріїв не підтверджено.
 
 Спільний опційний `foreground:'white'` у `setButtonColor` тільки для semantic solid; без нього очищається override. Білий текст зберігається в hover/pressed, фізичне натискання затемнює тільки заливку. [Колірний контракт](semantic-colors.md).
+
+## Hold to Confirm (2026-12-12)
+
+Опційний шарм `mountButtonHoldConfirm()` для існуючої Button/IconButton. [Контракт, дослідження та сценарії](hold-to-confirm.md). Демо в «Елементах», production-дії без змін.

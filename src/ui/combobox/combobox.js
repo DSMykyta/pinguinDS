@@ -11,6 +11,7 @@
  */
 
 import { createFieldFrame } from '../field/field.js';
+import { mountScrollFade } from '../scroll-fade/scroll-fade.js';
 import { positionPopup } from '../position/position-popup.js';
 import { dismissOnOutsideScroll } from '../position/dismiss-on-scroll.js';
 import { ensureOptionVisible } from '../position/ensure-option-visible.js';
@@ -83,6 +84,7 @@ export function createCombobox({
   frame.label.classList.add('pg-combobox__label');
   frame.setDisabled(disabled);
   element.append(frame.field, stored, list, support);
+  const listFade = mountScrollFade(list, { scrollers: [list] });
 
   const controller = new AbortController();
   let source = parseOptions(options);
@@ -308,6 +310,7 @@ export function createCombobox({
       abortPending();
       if (hasPopover && list.matches(':popover-open')) list.hidePopover();
       controller.abort();
+      listFade.destroy();
       frame.destroy();
       element.remove();
     },

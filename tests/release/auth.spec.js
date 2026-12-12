@@ -194,7 +194,7 @@ test('admin has Users page and creates account; other roles cannot open route',a
     actor={...actor,role};
     calls=[];
     await page.goto('/users');
-    await expect(page).toHaveURL(/\/instruments$/);
+    await expect(page).toHaveURL(role==='viewer'?/\/brands$/:/\/instruments$/);
     await expect(page.getByRole('table',{name:'Користувачі'})).toHaveCount(0);
     expect(calls).not.toContain('listUsers');
     await cabinet.click();
@@ -204,12 +204,22 @@ test('admin has Users page and creates account; other roles cannot open route',a
     await expect(profile.getByLabel('Логін')).toHaveAttribute('readonly','');
     await expect(profile.getByLabel('ID користувача')).toHaveAttribute('readonly','');
     await expect(profile.getByLabel('Роль')).toHaveClass(/pg-badge/);
-    await profile.getByLabel('Ім’я').fill('Updated '+role);
-    await profile.getByRole('button',{name:'Зберегти',exact:true}).click();
-    await expect(profile).toHaveCount(0);
-    await cabinet.click();
-    await expect(page.getByText('Updated '+role,{exact:true})).toBeVisible();
-    await page.keyboard.press('Escape');
+    if(role==='viewer'){
+      await expect(profile.getByLabel('Ім’я')).toHaveAttribute('readonly','');
+      await expect(profile.getByRole('button',{name:'Зберегти',exact:true})).toHaveCount(0);
+      await profile.getByRole('button',{name:'Закрити',exact:true}).click();
+      expect(calls).not.toContain('updateName');
+      await expect(page.locator('.pg-sidebar__nav a[href="/instruments"], .pg-sidebar__nav a[href="/text-editor"], .pg-sidebar__nav a[href="/images"]')).toHaveCount(0);
+      await page.goto('/text-editor');
+      await expect(page).toHaveURL(/\/brands$/);
+    }else{
+      await profile.getByLabel('Ім’я').fill('Updated '+role);
+      await profile.getByRole('button',{name:'Зберегти',exact:true}).click();
+      await expect(profile).toHaveCount(0);
+      await cabinet.click();
+      await expect(page.getByText('Updated '+role,{exact:true})).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
   }
 });
 
@@ -291,4 +301,16 @@ test('unavailable card description is passive main-tone text, active copy remain
   await expect(group.locator(':scope > *')).toHaveCount(1);
   const [slot,bounds]=await Promise.all([missing.boundingBox(),group.boundingBox()]);
   expect(Math.abs(slot.x+slot.width/2-bounds.x-bounds.width/2)).toBeLessThanOrEqual(1);
+});
+
+test('viewer cannot submit catalog audit even if snapshot erroneously advertises writable',async({page})=>{
+  await page.route('**/api/auth',route=>route.fulfill({json:{user:{id:'1',username:'test',role:'viewer',display_name:'Viewer'}}}));
+  let puts=0;
+  await page.route('**/api/catalog-review-completion*',route=>{
+    if(route.request().method()==='PUT'){puts++;return route.fulfill({status:403,json:{error:'Forbidden'}});}
+    return route.fulfill({json:{writable:true,completed:[],rows:[{ids:['10000001'],name:'Read only',etalonId:'147',productUrl:'https://etalon.sport-atlet.ua/p/run/h=table',available:true,level:'high',ready:true,hasUa:true,hasRu:true}]}});
+  });
+  await page.goto('/catalog-review');
+  await expect(page.getByRole('checkbox',{name:'Read only'})).toBeDisabled();
+  expect(puts).toBe(0);
 });

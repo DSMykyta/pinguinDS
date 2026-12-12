@@ -20,7 +20,7 @@ export function getFoilPose(clientX, clientY, rect) {
   const y = rect.height > 0 ? clamp((clientY - rect.top) / rect.height, 0, 1) : .5;
   return {
     x: x * 100, y: y * 100,
-    rotateX: (.5 - y) * 20, rotateY: (x - .5) * 24,
+    rotateX: (.5 - y) * 12, rotateY: (x - .5) * 12,
     // A larger background moves left/up as its percentage increases.
     backgroundX: 15 + x * 70, backgroundY: 25 + y * 50,
   };
@@ -39,7 +39,7 @@ export function createHolographicFoil(options = {}) {
   surface.append(layer, content);
   element.append(surface);
   const view = element.ownerDocument.defaultView;
-  const reduced = view.matchMedia('(prefers-reduced-motion: reduce)');
+  const hoverTilt = view.matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
   const controller = new AbortController();
   const listeners = { signal: controller.signal };
   let state = { palette: 'theme', base: 'medium', intensity: .85, interactive: true, tilt: true, enabled: true, angle: 115 };
@@ -64,7 +64,7 @@ export function createHolographicFoil(options = {}) {
   }
 
   function track(event) {
-    if (!state.enabled || !state.interactive || reduced.matches || event.pointerType === 'touch') return;
+    if (!state.enabled || !state.interactive || !hoverTilt.matches || event.pointerType === 'touch') return;
     point = { x: event.clientX, y: event.clientY };
     if (frame !== null) return;
     frame = view.requestAnimationFrame(() => {
@@ -103,7 +103,7 @@ export function createHolographicFoil(options = {}) {
   element.addEventListener('pointerleave', reset, listeners);
   element.addEventListener('pointercancel', reset, listeners);
   view.addEventListener('blur', reset, listeners);
-  reduced.addEventListener('change', reset, listeners);
+  hoverTilt.addEventListener('change', reset, listeners);
   reset();
   setOptions(options);
   return Object.freeze({

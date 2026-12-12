@@ -30,12 +30,16 @@ import { createImageFieldDemo } from './image-field-demo.js';
 import { createDataViewsDemo } from './data-views-demo.js';
 import { createMediaLibraryDemo } from './media-library-demo.js';
 import { createSectionNavigatorDemo } from './section-navigator-demo.js';
+import { createStampDemo } from './stamp-demo.js';
+import { createScrollFadeDemo } from './scroll-fade-demo.js';
 import { createHolographicFoilDemo } from './holographic-foil-demo.js';
 import { createFocusCarouselDemo } from './focus-carousel-demo.js';
 import { createPhotoGalleryDemo } from './photo-gallery-demo.js';
 import './photo-gallery-demo.css';
 import './focus-carousel-demo.css';
 import './holographic-foil-demo.css';
+import './scroll-fade-demo.css';
+import './stamp-demo.css';
 import './toast-demo.css';
 import './wave-progress-demo.css';
 import './thinking-progress-demo.css';
@@ -90,13 +94,15 @@ export function mount(host, { setAsideContext, setSearchEntries, setSearchContex
   const menuDemo = createMenuDemo();
   const buttonDemo = createButtonDemo();
   const imageDemo = createImageFieldDemo();
-  elementsPage.body.append(createDialogDemo(), createInputDemo(), fieldDemo.element, advancedDemo.element, listboxDemo.element, buttonDemo.element, createLinkDemo(), createBadgeDemo(), menuDemo.element, imageDemo.element);
+  const stampDemo = createStampDemo();
+  elementsPage.body.append(createDialogDemo(), createInputDemo(), fieldDemo.element, advancedDemo.element, listboxDemo.element, buttonDemo.element, createLinkDemo(), createBadgeDemo(), menuDemo.element, imageDemo.element, stampDemo.element);
   const navigationDemo = createSectionNavigatorDemo();
   const effectsPage = createPageView({ title: 'Ефекти' });
   const foilDemo = createHolographicFoilDemo();
+  const scrollFadeDemo = createScrollFadeDemo();
   const carouselDemo = createFocusCarouselDemo();
   const photoGalleryDemo = createPhotoGalleryDemo();
-  effectsPage.body.append(foilDemo.element, carouselDemo.element);
+  effectsPage.body.append(foilDemo.element, scrollFadeDemo.element, carouselDemo.element);
   const pageByTab = new Map([
     ['tables', tablePage],
     ['data-views', dataViewsDemo.element],
@@ -165,6 +171,7 @@ export function mount(host, { setAsideContext, setSearchEntries, setSearchContex
     richTextEditorDemo.destroy();
     navigationDemo.destroy();
     foilDemo.destroy();
+    scrollFadeDemo.destroy();
     carouselDemo.destroy();
     photoGalleryDemo.destroy();
     complexStructuresDemo.destroy();
@@ -174,6 +181,7 @@ export function mount(host, { setAsideContext, setSearchEntries, setSearchContex
     menuDemo.destroy();
     buttonDemo.destroy();
     imageDemo.destroy();
+    stampDemo.destroy();
     tabs.destroy();
     host.replaceChildren();
   };

@@ -11,7 +11,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPageRegistry, normalizePathname, pageRegistry } from './page-registry.js';
+import { createPageRegistry, normalizePathname, pageRegistry, registryForRole } from './page-registry.js';
 import { PAGE_TYPES, isPageType } from './page-types.js';
 
 const testPage = (id, route, options = {}) => ({
@@ -86,4 +86,11 @@ test('navigation ordering is deliberate and never materializes hidden pages', ()
     testPage('first', '/first', { navigation: { icon: 'house', order: 10 } }),
   ]);
   assert.deepEqual(registry.getNavigation().map(x => x.id), ['first', 'second']);
+});
+
+test('viewer registry permits only read-only collections, including direct route resolution',()=>{
+ const registry=registryForRole('viewer');
+ assert.deepEqual(registry.getNavigation().map(page=>page.id),['brands','catalog-review','glossary']);
+ for(const path of ['/users','/instruments','/text-editor','/images','/tools','/login-demo'])assert.equal(registry.resolve(path),null);
+ assert.equal(registryForRole('editor').resolve('/instruments').id,'instruments');
 });

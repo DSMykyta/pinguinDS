@@ -1,0 +1,16 @@
+/*
+ * ╔════════════════════════════════════════════════════════════════════════════════════════════╗
+ * ║ PINGUIN NEXT — STAMP DEMO
+ * ╠════════════════════════════════════════════════════════════════════════════════════════════╣
+ * ║ ПРИЗНАЧЕННЯ: Композиція демонстраційного вмісту.
+ * ║ ЗАЛЕЖНОСТІ: Stamp, spacing tokens.
+ * ║ ПУБЛІЧНИЙ API: pg-tools-stamp-demo.
+ * ║ ПРИНЦИП: Не дублює форму або тінь.
+ * ╚════════════════════════════════════════════════════════════════════════════════════════════╝
+ */
+
+.pg-tools-stamp-demo { display: grid; gap: var(--pg-space-4); }
+.pg-tools-stamp-demo h3 { margin: 0; }
+.pg-tools-stamp-demo__body { display: flex; flex-direction: column; gap: var(--pg-space-2); block-size: 100%; }
+.pg-tools-stamp-demo__body img { flex: 1 1 0; min-block-size: 0; inline-size: 100%; object-fit: cover; }
+.pg-tools-stamp-demo__body small { color: var(--pg-color-text-secondary); }

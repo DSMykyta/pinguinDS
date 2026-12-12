@@ -2,8 +2,8 @@
  * ╔═════════════════════════════════════════════════════════════════════════════════════════════════════╗
  * ║ PINGUIN NEXT — SHARED BUTTON DEMO                                                                  ║
  * ╠═════════════════════════════════════════════════════════════════════════════════════════════════════╣
- * ║ ПРИЗНАЧЕННЯ: Перевіряє компонування Icon+Text і живий Loading на існуючих кнопках.                 ║
- * ║ ЗАЛЕЖНОСТІ: ../../ui/button/button.js, ../../ui/icon/icon.js.                                      ║
+ * ║ ПРИЗНАЧЕННЯ: Перевіряє Icon+Text, Loading і Hold to Confirm на існуючих кнопках.                 ║
+ * ║ ЗАЛЕЖНОСТІ: Button, Icon, SplitButton, Dialog.                                      ║
  * ║ ПУБЛІЧНИЙ API: createButtonDemo().                                                                 ║
  * ║ ПРИНЦИП: Демонструє спільні стилі; ніколи не створює іншої фабрики чи стилів кнопки.               ║
  * ╚═════════════════════════════════════════════════════════════════════════════════════════════════════╝
@@ -11,7 +11,9 @@
 
 import { createIcon } from '../../ui/icon/icon.js';
 import { createSplitButton } from '../../ui/split-button/split-button.js';
-import { createIconButton, createSortButton, setButtonColor, withButtonLoading } from '../../ui/button/button.js';
+import { createIconButton, createSortButton, setButtonColor, withButtonLoading, mountButtonHoldConfirm } from '../../ui/button/button.js';
+
+import { showConfirmDialog } from '../../ui/dialog/dialog.js';
 
 export function createButtonDemo() {
   const element = document.createElement('section');
@@ -19,7 +21,7 @@ export function createButtonDemo() {
   const title = document.createElement('h3');
   title.textContent = 'Спільні кнопки — pg-button, createIconButton(), createSortButton(), createSplitButton(), withButtonLoading()';
   const hint = document.createElement('p');
-  hint.textContent = 'Іконка до або після тексту; Loading показує мінливі фігури в центрі тієї ж кнопки.';
+  hint.textContent = 'Іконка до або після тексту; Loading показує мінливі фігури в центрі тієї ж кнопки. Hold to Confirm: утримуйте до повного заповнення та відпустіть.';
   const row = document.createElement('div');
   row.className = 'pg-tools-button-demo__row';
   const status = document.createElement('p');
@@ -93,12 +95,25 @@ export function createButtonDemo() {
   const tertiaryWhite = textButton('Tertiary / white', 'copy', 'start');
   setButtonColor(tertiaryWhite, { tone: 'tertiary', appearance: 'solid', foreground: 'white' });
   tertiaryWhite.addEventListener('click', () => { void demonstrate(tertiaryWhite); });
-  row.append(left, right, loading, compact, sort.element, micro, split.element, tertiaryWhite);
+  const hold = textButton('Утримуйте для підтвердження', 'check', 'start');
+  setButtonColor(hold, { tone: 'danger', appearance: 'soft' });
+  hold.dataset.pgAction = 'button-hold-confirm-demo';
+  const holdController = mountButtonHoldConfirm(hold, {
+    onConfirm: () => { status.textContent = 'Демо: дію підтверджено.'; },
+    confirmAlternative: () => showConfirmDialog({
+      title: 'Підтвердити дію?',
+      message: 'Це лише демонстрація шарму кнопки.',
+      confirmText: 'Підтвердити',
+      cancelText: 'Скасувати',
+    }),
+  });
+  row.append(left, right, loading, compact, sort.element, micro, split.element, tertiaryWhite, hold);
   element.append(title, hint, row, status);
   return {
     element,
     destroy() {
       for (const task of [...pending]) task.finish();
+      holdController.destroy();
       split.destroy();
       element.remove();
     },

@@ -46,6 +46,7 @@
   --pg-collection-tile-min-narrow: 165px;
 }
 .pg-collection-view__table-scroll {
+  --pg-scroll-fade-surface: var(--pg-color-page);
   flex: 1 1 auto; min-block-size: 0; min-inline-size: 0;
   overflow: auto;
   scrollbar-gutter: stable;
@@ -346,6 +347,7 @@
   .pg-collection-view__filter-trigger { opacity:1; }
 }
 .pg-collection-view__tiles {
+  --pg-scroll-fade-surface: var(--pg-color-page);
   flex: 1 1 auto; min-block-size: 0; overflow: auto;
   display: grid; grid-template-columns: repeat(var(--pg-collection-tile-columns),minmax(min(var(--pg-collection-tile-min),100%),1fr));
   gap: var(--pg-collection-tile-gap); align-content: start; align-items: start; min-inline-size: 0;

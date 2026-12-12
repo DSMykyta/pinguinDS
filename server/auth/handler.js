@@ -7,6 +7,7 @@
  * ╚
  */
 import { session as defaultSession } from './session.js';
+import { canMutate } from '../../src/core/access-policy.js';
 import { createAccounts } from './accounts.js';
 
 export function sendJson(res, status, data) {
@@ -36,7 +37,7 @@ export function createAuthHandler({ session=defaultSession, accounts=createAccou
       if (['listUsers','createUser','updateName','setUserStatus'].includes(body.action)) {
         const actor=await session.read(req,res);
         if(!actor)return sendJson(res,401,{error:'Authentication required'});
-        if(body.action!=='updateName'&&actor.role!=='admin')return sendJson(res,403,{error:'Forbidden'});
+        if(body.action==='updateName'?!canMutate(actor.role):actor.role!=='admin')return sendJson(res,403,{error:'Forbidden'});
         const allowed=body.action==='listUsers'?['action']:body.action==='createUser'?['action','draft']:body.action==='setUserStatus'?['action','id','enabled']:['action','display_name'];
         if(Object.keys(body).some(k=>!allowed.includes(k)))return sendJson(res,400,{error:'Invalid request'});
         if(body.action==='listUsers')return sendJson(res,200,{users:await accounts.listUsers(actor),currentUserId:actor.id});
@@ -60,6 +61,7 @@ export function createAuthHandler({ session=defaultSession, accounts=createAccou
       return sendJson(res,200,{user});
     } catch (error) {
       if([400,401,403,409].includes(error?.accountStatus))return sendJson(res,error.accountStatus,{error:error.message});
+      if(error?.status===503&&['Журнал дій недоступний. Зміна не виконана.','Дані змінено, але журнал не підтвердив завершення. Оновіть стан.'].includes(error.message))return sendJson(res,503,{error:error.message});
       // Only fixed, non-sensitive classifications reach runtime logs.
       // Never log credentials, sheet values, error stacks or token bodies.
       const reason = ({

@@ -2,10 +2,10 @@
  * ╔══════════════════════════════════════════════════════════════════════════════════════════════════════╗
  * ║ PINGUIN NEXT — BUTTON COMPONENT                                                                      ║
  * ╠══════════════════════════════════════════════════════════════════════════════════════════════════════╣
- * ║ ПРИЗНАЧЕННЯ: Єдиний IconButton і стан Loading для існуючих кнопок.                                   ║
+ * ║ ПРИЗНАЧЕННЯ: Єдиний IconButton та шарми Loading і Hold to Confirm.                                   ║
  * ║ ЗАЛЕЖНОСТІ: src/ui/icon/icon.js; aria-label і data-pg-tooltip.                                       ║
- * ║ ПУБЛІЧНИЙ API: createIconButton(), setButtonColor(), setButtonLoading(), withButtonLoading().        ║
- * ║ ПРИНЦИП: Не створює нових button skin; Loading не змінює фокус, розміри чи кутову анімацію.          ║
+ * ║ ПУБЛІЧНИЙ API: createIconButton(), setButtonColor(), setButtonLoading(), withButtonLoading(), mountButtonHoldConfirm().        ║
+ * ║ ПРИНЦИП: Не створює нових button skin; Шарми не змінюють фокус, геометрію чи skin.          ║
  * ╚══════════════════════════════════════════════════════════════════════════════════════════════════════╝
  */
 
@@ -169,4 +169,157 @@ export function createSortButton({ label, onSort, align = 'start' } = {}) {
   element.addEventListener('click', () => onSort?.(direction === 'asc' ? 'desc' : 'asc'));
   setDirection(null);
   return Object.freeze({ element, labelElement: text, marker, setDirection });
+}
+
+
+const holdConfirmState = new WeakMap();
+
+/** Decorate an existing action button; the caller owns the confirmed operation. */
+export function mountButtonHoldConfirm(button, {
+  duration = 1600, resetAfter = 1800, onConfirm, confirmAlternative,
+} = {}) {
+  if (!(button instanceof HTMLButtonElement) || button.type !== 'button' ||
+      !button.matches('.pg-button, .pg-icon-button') ||
+      button.hasAttribute('aria-pressed') || button.getAttribute('role') === 'tab') {
+    throw new TypeError('Hold confirmation requires an existing action button');
+  }
+  if (holdConfirmState.has(button)) throw new Error('Hold confirmation already mounted');
+  if (!Number.isFinite(duration) || duration <= 0 ||
+      !Number.isFinite(resetAfter) || resetAfter < 0 ||
+      typeof onConfirm !== 'function' || typeof confirmAlternative !== 'function') {
+    throw new TypeError('Invalid hold confirmation options');
+  }
+
+  const doc = button.ownerDocument;
+  const win = doc.defaultView;
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  const description = button.getAttribute('aria-description');
+  const progressName = '--pg-button-hold-progress';
+  const oldProgress = button.style.getPropertyValue(progressName);
+  const oldPriority = button.style.getPropertyPriority(progressName);
+  let phase = 'idle';
+  let pointer = null;
+  let started = 0;
+  let frame = 0;
+  let resetTimer = 0;
+  let destroyed = false;
+  let generation = 0;
+
+  const blocked = () => destroyed || !button.isConnected || button.disabled ||
+    button.getAttribute('aria-disabled') === 'true' || button.dataset.pgLoading === 'true';
+  function setPhase(next, progress = 0) {
+    phase = next;
+    button.dataset.pgHoldConfirm = next;
+    button.style.setProperty(progressName, (progress * 100) + '%');
+  }
+  function stopFrame() {
+    if (frame) win.cancelAnimationFrame(frame);
+    frame = 0;
+  }
+  function cancel() {
+    if (destroyed) return;
+    generation++;
+    stopFrame();
+    if (resetTimer) win.clearTimeout(resetTimer);
+    resetTimer = 0;
+    pointer = null;
+    setPhase('idle');
+  }
+  function inside(event) {
+    const rect = button.getBoundingClientRect();
+    return event.clientX >= rect.left && event.clientX <= rect.right &&
+      event.clientY >= rect.top && event.clientY <= rect.bottom;
+  }
+  function tick(now) {
+    frame = 0;
+    if (blocked() || pointer === null) { cancel(); return; }
+    const progress = Math.min(1, Math.max(0, (now - started) / duration));
+    setPhase(progress === 1 ? 'ready' : 'holding', progress);
+    if (progress < 1) frame = win.requestAnimationFrame(tick);
+  }
+  function confirm(input) {
+    if (blocked()) { cancel(); return; }
+    stopFrame();
+    pointer = null;
+    setPhase('confirmed', 1);
+    resetTimer = win.setTimeout(cancel, resetAfter);
+    onConfirm(input);
+  }
+  function handleDown(event) {
+    if (!event.isPrimary || event.button !== 0 || phase !== 'idle' || blocked()) return;
+    pointer = event.pointerId;
+    started = win.performance.now();
+    setPhase('holding');
+    frame = win.requestAnimationFrame(tick);
+  }
+  function handleMove(event) {
+    if (event.pointerId === pointer && !inside(event)) cancel();
+  }
+  function handleEnd(event) {
+    if (event.pointerId !== pointer) return;
+    if (event.type === 'pointerup' && inside(event) &&
+        win.performance.now() - started >= duration && !blocked()) {
+      confirm('pointer');
+    } else cancel();
+  }
+  function handleClick(event) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.detail !== 0 || phase !== 'idle' || blocked()) return;
+    // Native keyboard and assistive activation must not require timed input.
+    const ticket = ++generation;
+    setPhase('alternative');
+    void Promise.resolve().then(() => confirmAlternative()).then(approved => {
+      if (destroyed || ticket !== generation) return;
+      if (approved === true && !blocked()) confirm('alternative');
+      else cancel();
+    }, () => { if (!destroyed && ticket === generation) cancel(); });
+  }
+  function cancelGesture() {
+    if (pointer !== null) cancel();
+  }
+  function handleEscape(event) {
+    if (event.key === 'Escape' && pointer !== null) cancel();
+  }
+  function handleVisibility() {
+    if (doc.hidden) cancel();
+  }
+  const observer = new MutationObserver(() => { if (blocked()) cancel(); });
+  observer.observe(button, { attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'data-pg-loading'] });
+  button.addEventListener('pointerdown', handleDown, options);
+  button.addEventListener('pointermove', handleMove, options);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) {
+    button.addEventListener(type, handleEnd, options);
+  }
+  button.addEventListener('click', handleClick, { ...options, capture: true });
+  button.addEventListener('blur', cancelGesture, options);
+  button.addEventListener('contextmenu', event => {
+    // Touch long-press must not open a browser callout or cancel a valid hold.
+    if (pointer !== null) event.preventDefault();
+  }, options);
+  win.addEventListener('blur', cancelGesture, options);
+  doc.addEventListener('keydown', handleEscape, options);
+  doc.addEventListener('visibilitychange', handleVisibility, options);
+  button.setAttribute('aria-description', [description,
+    'Утримуйте та відпустіть після заповнення. Клавіатура: звичайне підтвердження.'].filter(Boolean).join(' '));
+  setPhase('idle');
+  const controller = Object.freeze({
+    cancel,
+    destroy() {
+      if (destroyed) return;
+      cancel();
+      destroyed = true;
+      listeners.abort();
+      observer.disconnect();
+      delete button.dataset.pgHoldConfirm;
+      if (oldProgress) button.style.setProperty(progressName, oldProgress, oldPriority);
+      else button.style.removeProperty(progressName);
+      if (description == null) button.removeAttribute('aria-description');
+      else button.setAttribute('aria-description', description);
+      holdConfirmState.delete(button);
+    },
+  });
+  holdConfirmState.set(button, controller);
+  return controller;
 }

@@ -10,6 +10,7 @@
  */
 
 import { createIconButton, createSortButton, setButtonColor } from '../button/button.js';
+import { mountScrollFade } from '../scroll-fade/scroll-fade.js';
 import { createInput } from '../input/input.js';
 import { createCheckbox } from '../checkbox/checkbox.js';
 import { positionPopup } from '../position/position-popup.js';
@@ -43,7 +44,7 @@ export function createCollectionHeader({ column, th, getOptions, getFilter, onFi
   let opened = false, pinned = false, disposed = false, pointerInPanel = false;
   let showTimer = null, hideTimer = null;
   let options = [], controls = [];
-  let reset = null, list = null, noMatches = null;
+  let reset = null, list = null, noMatches = null, listFade = null;
   let preferredWidth = null;
   const hasPopover = typeof element.showPopover === 'function';
   let observer = null, scrollDismiss = null;
@@ -210,6 +211,7 @@ export function createCollectionHeader({ column, th, getOptions, getFilter, onFi
     noMatches.textContent = 'Нічого не знайдено';
     panel.append(toolbar, separator, search.element, list, noMatches);
     element.append(trigger, panel);
+    listFade = mountScrollFade(list, { scrollers: [list] });
     trigger.addEventListener('click', () => opened && pinned ? close(true) : open(true), { signal });
     trigger.addEventListener('keydown', event => {
       if (event.key === 'ArrowDown') { event.preventDefault(); open(true); }
@@ -264,7 +266,7 @@ export function createCollectionHeader({ column, th, getOptions, getFilter, onFi
     destroy() {
       close(); disposed = true; controller.abort(); observer?.disconnect();
       controls.forEach(item => item.checkbox.destroy());
-      all?.destroy(); search?.destroy(); panel?.remove(); element.remove();
+      all?.destroy(); search?.destroy(); listFade?.destroy(); panel?.remove(); element.remove();
     },
   });
 }

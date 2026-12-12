@@ -13,7 +13,7 @@ import { createRouteMessage } from './route-message.js';
 import { mountMaterialLoading } from '../ui/busy-overlay/busy-overlay.js';
 import { yieldToPaint } from '../core/yield-to-paint.js';
 
-export function createPageOutlet({ content, pageName, sidebar, localNavigation, onLocalTabs, onNavigate, onRouteChange, onAsideContext, onSearchEntries, onSearchContext, onHeaderActions, onFooterContent, onPageFabContext }) {
+export function createPageOutlet({ content, pageName, sidebar, localNavigation, onLocalTabs, onNavigate, onRouteChange, onAsideContext, onSearchEntries, onSearchContext, onHeaderActions, onFooterContent, onPageFabContext, access=null, defaultRoute='/instruments' }) {
   let activePageCleanup = null;
   let activePageController = null;
   let pageRevision = 0;
@@ -43,7 +43,7 @@ export function createPageOutlet({ content, pageName, sidebar, localNavigation, 
       content.replaceChildren(createRouteMessage(
         'Сторінку не знайдено',
         'Перевірте адресу або поверніться до таблиць.',
-        () => onNavigate('/instruments'),
+        () => onNavigate(defaultRoute),
       ));
       return;
     }
@@ -67,6 +67,7 @@ export function createPageOutlet({ content, pageName, sidebar, localNavigation, 
       if (revision !== pageRevision || controller.signal.aborted) return;
       const cleanup = pageModule.mount(content, {
         signal: controller.signal,
+        access,
         localNavigation,
         registerLocalTabs: tabs => {
           if (revision === pageRevision && !controller.signal.aborted) onLocalTabs?.(tabs);
@@ -102,7 +103,7 @@ export function createPageOutlet({ content, pageName, sidebar, localNavigation, 
       content.replaceChildren(createRouteMessage(
         'Не вдалося відкрити сторінку',
         'Спробуйте відкрити таблиці.',
-        () => onNavigate('/instruments'),
+        () => onNavigate(defaultRoute),
       ));
     }
   }

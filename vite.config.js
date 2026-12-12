@@ -16,6 +16,7 @@ import { createGlossaryWriter } from './server/integrations/glossary-writer.js';
 import { createSheetTransport } from './server/integrations/sheet-transport.js';
 import { createLocalReviewStore,createSheetsReviewStore,createPublicReviewStore } from './server/integrations/catalog-review-store.js';
 import { serveReviewCompletion } from './server/integrations/catalog-review-handler.js';
+import { createSheetsActivityAudit } from './server/integrations/activity-audit.js';
 import { SHEETS_ACCESS_MODE } from './src/core/sheet-access.js';
 import { isWorkPreview } from './server/integrations/release-mode.js';
 import { createLocalApiProxy,verifyLocalApiSession } from './server/integrations/local-api-proxy.js';
@@ -26,8 +27,9 @@ function glossaryPlugin(environment, uiTest, localWork){
   const proxy = createLocalApiProxy();
   const hasReviewCredentials=Boolean(environment.GOOGLE_APPLICATION_CREDENTIALS||
     environment.GOOGLE_SERVICE_ACCOUNT_EMAIL&&environment.GOOGLE_PRIVATE_KEY);
+  const reviewToken=createServiceAccountToken(environment,globalThis.fetch,{scope:'https://www.googleapis.com/auth/spreadsheets'});
   const reviewStore=uiTest?createLocalReviewStore():localWork&&!hasReviewCredentials?createPublicReviewStore():
-    createSheetsReviewStore({getAccessToken:createServiceAccountToken(environment,globalThis.fetch,{scope:'https://www.googleapis.com/auth/spreadsheets'})});
+    createSheetsReviewStore({getAccessToken:reviewToken,activity:createSheetsActivityAudit({getAccessToken:reviewToken})});
   const authorize=principal=>principal?.local===true;
   const read=createGlossarySource({environment,authorize,mode:'public'});
   const write=createGlossaryWriter({environment,authorize,getAccessToken:createServiceAccountToken(environment,globalThis.fetch,{scope:'https://www.googleapis.com/auth/spreadsheets'})});
@@ -41,11 +43,18 @@ function glossaryPlugin(environment, uiTest, localWork){
       }
       if (url.pathname === '/api/catalog-review-completion') {
         const local = loopback(req.socket.remoteAddress) && localHost(req.headers.host);
+        let actor=null;
+        const scopedStore=uiTest?reviewStore:{
+          snapshot:async()=>{const data=await reviewStore.snapshot();return {...data,writable:data.writable&&['admin','editor'].includes(actor?.role)};},
+          detail:id=>reviewStore.detail(id),
+          set:(id,completed,principal)=>reviewStore.set(id,completed,principal)
+        };
         return serveReviewCompletion(req, res, {
-          store: local ? reviewStore : null,
-          authorize: uiTest || localWork ? undefined : async (request,response)=>{
-            const account=await verifyLocalApiSession(request,response);
-            return request.method==='GET'?['admin','editor','viewer'].includes(account?.role):['admin','editor'].includes(account?.role);
+          store: local ? scopedStore : null,
+          authorize: uiTest ? undefined : async (request,response)=>{
+            actor=await verifyLocalApiSession(request,response);
+            if(request.method==='GET'&&localWork)return actor||true;
+            return (request.method==='GET'?['admin','editor','viewer'].includes(actor?.role):['admin','editor'].includes(actor?.role))?actor:false;
           },
           origin: local ? (req.socket.encrypted ? 'https://' : 'http://') + req.headers.host : null,
         });
