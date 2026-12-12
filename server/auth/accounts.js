@@ -9,6 +9,7 @@
 import { resolveSheetColumns } from '../../src/core/sheet-columns.js';
 import { createServiceAccountToken, fetchSheetsRead } from '../integrations/glossary-source.js';
 import bcrypt from 'bcryptjs';
+import { createSheetsActivityAudit } from '../integrations/activity-audit.js';
 import { createHash, randomUUID } from 'node:crypto';
 
 const required = ['id','username','password_hash','role','created_at','last_login','display_name','avatar','menu'];
@@ -48,7 +49,7 @@ export function parseAccounts(rows) {
   });
 }
 
-export function createAccounts({ environment = process.env, fetcher = globalThis.fetch, getAccessToken = createServiceAccountToken(environment, fetcher), getWriteToken = createServiceAccountToken(environment,fetcher,{scope:'https://www.googleapis.com/auth/spreadsheets'}) } = {}) {
+export function createAccounts({ environment = process.env, fetcher = globalThis.fetch, getAccessToken = createServiceAccountToken(environment, fetcher), getWriteToken = createServiceAccountToken(environment,fetcher,{scope:'https://www.googleapis.com/auth/spreadsheets'}), activity=createSheetsActivityAudit({getAccessToken:getWriteToken,fetcher}) } = {}) {
   let pendingRead=null;
   async function readRowsFresh(tokenOverride) {
     const id = environment.SPREADSHEET_ID_USERS;
@@ -120,15 +121,17 @@ export function createAccounts({ environment = process.env, fetcher = globalThis
         // Atomic creation: reserve a deterministic, non-secret username digest
         // using a unique named-range ID in the same batch as appending the row.
         const reservation='pg_user_'+createHash('sha256').update(username.toLowerCase()).digest('hex');
-        try{
-          await writeBatch(token,[
-            {addNamedRange:{namedRange:{namedRangeId:reservation,name:reservation,range:{sheetId:0,startRowIndex:0,endRowIndex:1,startColumnIndex:schema.index('username'),endColumnIndex:schema.index('username')+1}}}},
-            {appendCells:{sheetId:0,rows:[{values}],fields:'userEnteredValue'}}
-          ]);
-        }catch(error){
-          if((await load()).some(a=>a.username.toLowerCase()===username.toLowerCase()))reject(409,'Username already exists');
-          throw error;
-        }
+        await activity.run(current,{module:'accounts',action:'account.create',entityId:id,changes:{role}},async()=>{
+          try{
+            await writeBatch(token,[
+              {addNamedRange:{namedRange:{namedRangeId:reservation,name:reservation,range:{sheetId:0,startRowIndex:0,endRowIndex:1,startColumnIndex:schema.index('username'),endColumnIndex:schema.index('username')+1}}}},
+              {appendCells:{sheetId:0,rows:[{values}],fields:'userEnteredValue'}}
+            ]);
+          }catch(error){
+            if((await load()).some(a=>a.username.toLowerCase()===username.toLowerCase()))reject(409,'Username already exists');
+            throw error;
+          }
+        });
         return publicAccount({id,username,display_name,role,status:'active',avatar:'penguin'});
       });
     },
@@ -148,7 +151,7 @@ export function createAccounts({ environment = process.env, fetcher = globalThis
         const rowIndex=rows.findIndex((r,i)=>i>0&&String(r[schema.index('id')]??'').trim()===target.id&&String(r[schema.index('username')]??'').trim().toLowerCase()===target.username.toLowerCase());
         if(rowIndex<1)throw new Error('Users write schema unavailable');
         const changes={status,auth_version:String(target.authVersion+1),updated_at:new Date().toISOString(),updated_by:current.id};
-        await writeBatch(token,Object.entries(changes).filter(([key])=>schema.keys.includes(key)).map(([key,value])=>({updateCells:{start:{sheetId:0,rowIndex,columnIndex:schema.index(key)},rows:[{values:[{userEnteredValue:{stringValue:value}}]}],fields:'userEnteredValue'}})));
+        await activity.run(current,{module:'accounts',action:'account.status',entityId:id,changes:{enabled}},()=>writeBatch(token,Object.entries(changes).filter(([key])=>schema.keys.includes(key)).map(([key,value])=>({updateCells:{start:{sheetId:0,rowIndex,columnIndex:schema.index(key)},rows:[{values:[{userEnteredValue:{stringValue:value}}]}],fields:'userEnteredValue'}}))));
         return publicAccount({...target,status});
       });
     },
@@ -158,10 +161,11 @@ export function createAccounts({ environment = process.env, fetcher = globalThis
       return serialize(async()=>{
         const {token,rows,schema,current}=await mutationContext(actor);
         const name=display_name.trim();
+        if(current.display_name===name)return publicAccount(current);
         const rowIndex=rows.findIndex((r,i)=>i>0&&String(r[schema.index('id')]??'').trim()===current.id&&String(r[schema.index('username')]??'').trim().toLowerCase()===current.username.toLowerCase());
         if(rowIndex<1)throw new Error('Users write schema unavailable');
         // Only the single display_name cell is writable through this action.
-        await writeBatch(token,[{updateCells:{start:{sheetId:0,rowIndex,columnIndex:schema.index('display_name')},rows:[{values:[{userEnteredValue:{stringValue:name}}]}],fields:'userEnteredValue'}}]);
+        await activity.run(current,{module:'accounts',action:'account.name',entityId:current.id,changes:{changed:true}},()=>writeBatch(token,[{updateCells:{start:{sheetId:0,rowIndex,columnIndex:schema.index('display_name')},rows:[{values:[{userEnteredValue:{stringValue:name}}]}],fields:'userEnteredValue'}}]));
         return publicAccount({...current,display_name:name});
       });
     },

@@ -45,3 +45,13 @@ test('private Sheets append uses exact schema and RAW values',async()=>{
   assert.equal(rows[0][1],actor.id);
   assert.equal(rows[1][7],'committed');
 });
+
+test('shared policies enforce own profile, admin account changes and minimal glossary payloads',async()=>{
+  const events=[];const audit=createActivityAudit({append:async event=>events.push(event)});
+  const profile={module:'accounts',action:'account.name',entityId:'acct-1',changes:{changed:true}};
+  await audit.run({...actor,role:'viewer'},profile,async()=>{});
+  await assert.rejects(audit.run(actor,{...profile,entityId:'other'},()=>assert.fail()),{status:400});
+  await assert.rejects(audit.run(actor,{module:'accounts',action:'account.status',entityId:'other',changes:{enabled:false}},()=>assert.fail()),{status:403});
+  await assert.rejects(audit.run(actor,{module:'glossary',action:'glossary.entry.edit',entityId:'Terms:1',changes:{changed:true,html:'secret'}},()=>assert.fail()),{status:400});
+  assert.equal(events.length,2);
+});

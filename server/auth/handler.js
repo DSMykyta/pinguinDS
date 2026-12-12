@@ -60,6 +60,7 @@ export function createAuthHandler({ session=defaultSession, accounts=createAccou
       return sendJson(res,200,{user});
     } catch (error) {
       if([400,401,403,409].includes(error?.accountStatus))return sendJson(res,error.accountStatus,{error:error.message});
+      if(error?.status===503&&['Журнал дій недоступний. Зміна не виконана.','Дані змінено, але журнал не підтвердив завершення. Оновіть стан.'].includes(error.message))return sendJson(res,503,{error:error.message});
       // Only fixed, non-sensitive classifications reach runtime logs.
       // Never log credentials, sheet values, error stacks or token bodies.
       const reason = ({

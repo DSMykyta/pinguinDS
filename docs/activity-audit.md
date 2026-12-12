@@ -1,6 +1,6 @@
 # Activity Audit — глобальна атрибуція та журнал дій
 
-Статус: IMPLEMENTED PHASE 1 / OPEN до live-приймання. 12.12.2026: спільне ядро та перша інтеграція Catalog Review у work. Інші writer-и ще не підключені. 
+Статус: IMPLEMENTED / OPEN до live-приймання. 12.12.2026: спільне ядро, Catalog Review, Glossary writer та Accounts mutations у work. 
 
 ## Мета й межі
 
@@ -14,11 +14,11 @@ Local work без входу: читання та демо зберегти; р�
 
 ## Поточний стан запису (проєкція)
 
-Catalog Review: додати заголовок `audit_by` безпосередньо після `audit` за іменами колонок, а не фіксованою літерою. `audit=true` — записати Users.id того, хто підтвердив; `audit=false` — очистити поточний audit_by, але зберегти автора скасування в журналі. Повторне підтвердження вже встановленого стану — no-op, не перезаписувати автора. 255 історичних TRUE без достовірного автора зберегти з порожнім audit_by; не приписувати поточному користувачеві. Запис boolean та actor в одному batchUpdate, повторне читання обох значень. Reader/schema resolver працює за заголовками. Автор не замінює local_id групи. Поле audit_by містить тільки ідентифікатор, без username/display_name/email. Каталог доступний за Reader link у поточній архітектурі, тому навіть opaque actor ID може бути кореляційним ідентифікатором: перед live інтеграцією погодити видимість поля (приватне джерело/псевдонім) та доступ до книги. Не змінювати sharing автоматично.
+Catalog Review: додати заголовок `audit_by` безпосередньо після `audit` за іменами колонок, а не фіксованою літерою. `audit=true` — записати Users.id того, хто підтвердив; `audit=false` — очистити поточний audit_by, але зберегти автора скасування в журналі. Повторне підтвердження вже встановленого стану — no-op, не перезаписувати автора. 255 історичних TRUE відновлено за прямим розпорядженням власника з підтвердженим Users.id; історичні timestamps невідомі, нові події перевірок не вигадано. Запис boolean та actor в одному batchUpdate, повторне читання обох значень. Reader/schema resolver працює за заголовками. Автор не замінює local_id групи. Поле audit_by містить тільки ідентифікатор, без username/display_name/email. Каталог доступний за Reader link у поточній архітектурі, тому навіть opaque actor ID може бути кореляційним ідентифікатором: перед live інтеграцією погодити видимість поля (приватне джерело/псевдонім) та доступ до книги. Не змінювати sharing автоматично.
 
 ## Центральний журнал
 
-Пропоноване зберігання — окремий приватний durable ActivityLog, доступний серверному writer, адміністраторське читання через сервер. Не публічна вкладка каталогу, не localStorage, не Vercel ephemeral FS, не Users sheet із доступними клієнтові секретами. Логічна append-only історія; обмежені права доступу, резервні копії, політика строку зберігання. Google Sheets не забезпечує незмінності від власника; не називати журнал tamper-proof.
+Зберігання — окремий durable аркуш ActivityLog приватної Users Database, доступний серверному writer; майбутнє адміністраторське читання тільки через сервер. Не публічна вкладка каталогу, не localStorage, не Vercel ephemeral FS, не Users sheet із доступними клієнтові секретами. Логічна append-only історія; обмежені права доступу, резервні копії, політика строку зберігання. Google Sheets не забезпечує незмінності від власника; не називати журнал tamper-proof.
 
 Поля: event_id (UUID, стабільний на повтор операції), actor_id, timestamp (UTC server), module, action, entity_id (opaque), changes (allowlist), status. Для різних джерел target identity включає namespace/registry. Визначити action enum на сервері: catalog.audit.set, catalog.audit.clear, glossary.entry.add/edit/move, glossary.form.edit, glossary.e_additive.edit, account.create/status/name; доповнювати тільки за контрактом. Метадані не використовують довільний клієнтський текст як ім'я події.
 
@@ -41,3 +41,10 @@ Google Sheets batchUpdate атомарний в одній книзі, не мі
 - Сховище першого етапу — окремий аркуш `ActivityLog` у приватній Users Database, не аркуш Users. Права перевірено: власник + чинний Service Account writer; загального доступу немає. Це дозволяє не створювати другий секрет/книгу й не змінювати sharing. У журналі тільки opaque ID, action, target, boolean зміна, UTC, статус; жодних паролів. Адмінський UI та політика строку зберігання ще не реалізовані.
 - Catalog Review: `audit_by` після audit, два updateCells в одному batchUpdate, note на audit_by містить UUID події для кореляції; readback перевіряє boolean, actor і note. Немає транзакції між двома книгами; при невідомому результаті зберігається intent/uncertain. При недоступному журналі нова мутація блокується. Історичний backfill за прямим розпорядженням власника не є новими подіями перевірки.
 - Local work без входу лишається доступним для читання; реальний запис audit тільки після verifyLocalApiSession з admin/editor, за наявності Service Account. Ізольований UI-test не пише живі дані. Hosted права не розширено. Reader-link каталог містить лише явно погоджений opaque Users.id; sharing не змінено. Не експортувати приватний ActivityLog у каталог.
+
+## Розширення глобального механізму
+
+- Фактична міграція: у «Перевірка текстів» додано T / audit_by, заповнено 255 TRUE на підтверджений активний editor ID за прямою вказівкою власника. Усі audit збережено; FALSE без автора. ActivityLog створено (gid 1846202612), sharing не змінено. Старі timestamps не реконструйовано.
+- `createGlossaryWriter`: intent і committed/uncertain для add/edit/delete/move Terms/Units/інваріантів, ServingForms, EAdditives. Entity ID = registry + ':' + stable ID, changes — тільки changed=true або from/to registry; raw тексти/назви не пишуться. Локальний production proxy передає чинну сесію, UI-test без реального actor не має live запису.
+- `createAccounts`: журналюються createUser (role), setUserStatus (enabled), updateName (changed=true); використовується актуальний current account після повторної серверної перевірки. Ім'я, логін, паролі та хеші не записуються. Зміни прав не розширено; viewer може змінити лише власне display_name.
+- Для glossary/accounts committed означає успішну відповідь атомарного batchUpdate, не окремий readback. При timeout невідомий результат лишається uncertain; у цих джерелах немає окремого correlation marker, тому автоматичне reconciliation ще не підтримується. Журнал не є повним forensic журналом або криптографічно незмінним.

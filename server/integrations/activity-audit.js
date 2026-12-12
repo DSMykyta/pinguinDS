@@ -13,20 +13,33 @@ export const ACTIVITY_BOOK_ID='1XE9C6eByiQOoJ_3WNewlMO4QjUpSR-eXI-M6eDn20ls';
 export const ACTIVITY_COLUMNS=Object.freeze(['event_id','actor_id','timestamp','module','action','entity_id','changes','status']);
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const validId=value=>typeof value==='string'&&value.length>0&&value.length<=128&&!/[\u0000-\u001f\u007f]/u.test(value);
+const editors=['admin','editor'];
+const registries=['Terms','Units','Invariants','ScientificNames','BrandedIngredients'];
+const changed={changed:value=>value===true};
 const policies=Object.freeze({
-  'catalog.audit.set':{module:'catalog-review',roles:['admin','editor'],changes:['audit'],value:true},
-  'catalog.audit.clear':{module:'catalog-review',roles:['admin','editor'],changes:['audit'],value:false},
+  'catalog.audit.set':{module:'catalog-review',roles:editors,fields:{audit:value=>value===true}},
+  'catalog.audit.clear':{module:'catalog-review',roles:editors,fields:{audit:value=>value===false}},
+  'glossary.entry.add':{module:'glossary',roles:editors,fields:changed},
+  'glossary.entry.edit':{module:'glossary',roles:editors,fields:changed},
+  'glossary.entry.delete':{module:'glossary',roles:editors,fields:changed},
+  'glossary.entry.move':{module:'glossary',roles:editors,fields:{from_registry:value=>registries.includes(value),to_registry:value=>registries.includes(value)}},
+  'glossary.form.edit':{module:'glossary',roles:editors,fields:changed},
+  'glossary.e_additive.edit':{module:'glossary',roles:editors,fields:changed},
+  'account.create':{module:'accounts',roles:['admin'],fields:{role:value=>['admin','editor','viewer'].includes(value)}},
+  'account.status':{module:'accounts',roles:['admin'],fields:{enabled:value=>typeof value==='boolean'}},
+  'account.name':{module:'accounts',roles:['admin','editor','viewer'],fields:changed,self:true},
 });
 function project(actor,operation){
   if(!validId(actor?.id))throw fail(403,'Для запису потрібен підтверджений акаунт.');
   const policy=Object.hasOwn(policies,operation?.action)?policies[operation.action]:null;
   if(!policy||!policy.roles.includes(actor.role))throw fail(403,'Дію не дозволено.');
-  if(operation.module!==policy.module||!validId(operation.entityId)||
-    !operation.changes||Object.keys(operation.changes).length!==policy.changes.length||
-    !policy.changes.every(key=>Object.hasOwn(operation.changes,key)&&operation.changes[key]===policy.value))
+  const keys=Object.keys(policy.fields);
+  if(operation.module!==policy.module||!validId(operation.entityId)||(policy.self&&operation.entityId!==actor.id)||
+    !operation.changes||Object.keys(operation.changes).length!==keys.length||
+    !keys.every(key=>Object.hasOwn(operation.changes,key)&&policy.fields[key](operation.changes[key])))
     throw fail(400,'Некоректна подія аудиту.');
   return {actor_id:actor.id,module:policy.module,action:operation.action,entity_id:operation.entityId,
-    changes:JSON.stringify(Object.fromEntries(policy.changes.map(key=>[key,operation.changes[key]])))};
+    changes:JSON.stringify(Object.fromEntries(keys.map(key=>[key,operation.changes[key]])))};
 }
 export function createActivityAudit({append,now=()=>new Date(),uuid=randomUUID}){
   return Object.freeze({

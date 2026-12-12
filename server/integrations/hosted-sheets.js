@@ -11,19 +11,21 @@ import { sameOrigin, sendJson } from '../auth/handler.js';
 import { createServiceAccountToken, createGlossarySource } from './glossary-source.js';
 import { createSheetTransport } from './sheet-transport.js';
 import { createGlossaryWriter } from './glossary-writer.js';
+import { createSheetsActivityAudit } from './activity-audit.js';
 import { resolveSheetOperation } from '../../src/core/sheet-access.js';
 import { E_ADDITIVE_GUIDE_ID } from '../../src/core/e-additives.js';
 
 export function createHostedSheetsHandler(kind,{environment=process.env,session=accountSession,
   getAccessToken=createServiceAccountToken(environment),fetcher=globalThis.fetch,
   getDocumentAccessToken=createServiceAccountToken(environment,fetcher,{scope:'https://www.googleapis.com/auth/documents.readonly'}),
-  getWriteAccessToken=createServiceAccountToken(environment,fetcher,{scope:'https://www.googleapis.com/auth/spreadsheets'})}={}) {
+  getWriteAccessToken=createServiceAccountToken(environment,fetcher,{scope:'https://www.googleapis.com/auth/spreadsheets'}),
+  activity=createSheetsActivityAudit({getAccessToken:getWriteAccessToken,fetcher})}={}) {
   const authorize = account => ['admin','editor','viewer'].includes(account?.role);
   const options = {mode:'authenticated',environment,authorize,getAccessToken,fetcher};
   const transport = createSheetTransport(options);
   const glossary = createGlossarySource(options);
   const authorizeWrite = account => ['admin','editor'].includes(account?.role);
-  const writer = kind==='glossary'?createGlossaryWriter({environment,authorize:authorizeWrite,getAccessToken:getWriteAccessToken,fetcher}):null;
+  const writer = kind==='glossary'?createGlossaryWriter({environment,authorize:authorizeWrite,getAccessToken:getWriteAccessToken,fetcher,activity}):null;
   return async (req,res) => {
     const writing = req.method === 'POST' && kind === 'glossary';
     if (req.method !== 'GET' && !writing) return sendJson(res,405,{error:'Method not allowed'});

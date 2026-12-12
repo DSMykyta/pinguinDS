@@ -9,6 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
+import { createActivityAudit } from '../../server/integrations/activity-audit.js';
 import { parseAccounts, createAccounts } from '../../server/auth/accounts.js';
 import { createSession } from '../../server/auth/session.js';
 import { createAuthHandler } from '../../server/auth/handler.js';
@@ -126,8 +127,9 @@ test('hosted glossary writes require same origin, active writer role, and an exp
 test('authenticated editor uses the existing glossary writer and stable record identity',async()=>{
   const expected=['E100','Куркумін','Куркумин','Curcumin','','','','','барвник','','',''];
   const data=[...expected];data[1]='Куркумін новий';
-  const calls=[];
+  const calls=[],events=[];
   const handler=createHostedSheetsHandler('glossary',{
+    activity:createActivityAudit({append:async e=>events.push(e)}),
     environment:{...environment,SPREADSHEET_ID_TRANSLATIONS:publicSheetBooks.translations.id,GLOSSARY_WRITE_ENABLED:'1'},
     session:{read:async()=>({id:'test',role:'editor'})},
     getAccessToken:async()=> 'readonly',
@@ -143,6 +145,7 @@ test('authenticated editor uses the existing glossary writer and stable record i
   assert.equal(res.statusCode,200);
   assert.deepEqual(res.body,{saved:true});
   assert.equal(calls.length,2);
+  assert.deepEqual(events.map(e=>[e.actor_id,e.action,e.status]),[['test','glossary.e_additive.edit','intent'],['test','glossary.e_additive.edit','committed']]);
   assert.match(calls[1].url,/:batchUpdate$/);
   const changes=JSON.parse(calls[1].body).requests;
   assert.ok(changes.every(item=>item.updateCells.start.sheetId===publicSheetBooks.translations.sheets.EAdditives));
@@ -206,8 +209,8 @@ test('admin-only user operations and self-name-only updates enforce session and 
 test('account writes use current admin, column identity, bcrypt and only a single self-name cell',async()=>{
   const admin=[...row];admin[3]='admin';
   const rows=[header,admin];
-  let batch=[];
-  const accounts=createAccounts({environment,getAccessToken:async()=> 'read',getWriteToken:async()=> 'write',fetcher:async(url,opts)=>{
+  let batch=[];const events=[];
+  const accounts=createAccounts({environment,activity:createActivityAudit({append:async e=>events.push(e)}),getAccessToken:async()=> 'read',getWriteToken:async()=> 'write',fetcher:async(url,opts)=>{
     if(url.endsWith('/values/Users'))return {ok:true,json:async()=>({values:rows})};
     if(url.includes('?fields='))return {ok:true,json:async()=>({sheets:[{properties:{sheetId:0,title:'Users'}}]})};
     assert.match(url,/:batchUpdate$/);assert.equal(opts.headers.Authorization,'Bearer write');
@@ -231,14 +234,16 @@ test('account writes use current admin, column identity, bcrypt and only a singl
   await assert.rejects(accounts.listUsers(actor),e=>e.accountStatus===403);
   await assert.rejects(accounts.createUser(actor,{username:'other',display_name:'Other',role:'viewer',password:'valid-password'}),e=>e.accountStatus===403);
   assert.equal(batch.length,2);
+  assert.deepEqual(events.map(e=>e.action),['account.create','account.create','account.name','account.name']);
+  assert.ok(!JSON.stringify(events).includes('abc123')&&!JSON.stringify(events).includes('Renamed'));
 });
 
 test('disabled accounts cannot log in or restore old sessions; reactivation needs a new login',async()=>{
   const admin=[...row];admin[3]='admin';
   const member=[...row];member[0]='2';member[1]='member';member[3]='viewer';
   const rows=[header,admin,member];
-  let writes=0;
-  const accounts=createAccounts({environment,getAccessToken:async()=> 'read',getWriteToken:async()=> 'write',fetcher:async(url,opts)=>{
+  let writes=0;const events=[];
+  const accounts=createAccounts({environment,activity:createActivityAudit({append:async e=>events.push(e)}),getAccessToken:async()=> 'read',getWriteToken:async()=> 'write',fetcher:async(url,opts)=>{
     if(url.endsWith('/values/Users'))return {ok:true,json:async()=>({values:rows})};
     if(url.includes('?fields='))return {ok:true,json:async()=>({sheets:[{properties:{sheetId:0,title:'Users'}}]})};
     assert.match(url,/:batchUpdate$/);
@@ -260,6 +265,7 @@ test('disabled accounts cannot log in or restore old sessions; reactivation need
   const restored=await accounts.login('member','test-password');assert.ok(restored);
   assert.equal(restored.authVersion,original.authVersion+2);
   assert.equal(writes,2);
+  assert.deepEqual(events.map(e=>[e.action,e.entity_id,e.changes]),[['account.status','2','{"enabled":false}'],['account.status','2','{"enabled":false}'],['account.status','2','{"enabled":true}'],['account.status','2','{"enabled":true}']]);
 });
 
 test('simultaneous Users reads are coalesced without stale authorization',async()=>{

@@ -13,6 +13,7 @@ import { E_ADDITIVE_COLUMNS, parseEAdditives } from '../../src/core/e-additives.
 import { createGlossary, TERM_COLUMNS, FORM_COLUMNS, INVARIANT_COLUMNS, CORRECTION_COLUMNS, NOTATION_CATEGORIES, projectGlossaryRows } from '../../src/core/glossary.js';
 import { resolveSheetColumns, projectSheetRows } from '../../src/core/sheet-columns.js';
 import { publicSheetBooks } from '../../src/core/sheet-access.js';
+import { createSheetsActivityAudit } from './activity-audit.js';
 
 const registries = Object.freeze({Terms:'terms',Units:'units',ServingForms:'servingForms',Corrections:'corrections',ScientificNames:'scientificNames',BrandedIngredients:'brandedIngredients',Morphology:'morphologySheet',Connectors:'connectors',Normalization:'normalization'});
 const registryKey=name=>name==='Invariants'?'invariants':registries[name];
@@ -155,7 +156,7 @@ export function planServingFormEdit(snapshot,{expected,data}){
   return {snapshot:next,index,row};
 }
 
-export function createGlossaryWriter({environment=process.env,authorize,getAccessToken,fetcher=globalThis.fetch}={}){
+export function createGlossaryWriter({environment=process.env,authorize,getAccessToken,fetcher=globalThis.fetch,activity=createSheetsActivityAudit({getAccessToken,fetcher})}={}){
   let queue=Promise.resolve();
   const book=publicSheetBooks.translations;
   async function execute(principal,request){
@@ -173,6 +174,7 @@ export function createGlossaryWriter({environment=process.env,authorize,getAcces
       if(!response.ok)throw fail('Google Sheets відхилив операцію ('+response.status+').',503);
       return response.json();
     }
+    const auditedWrite=(action,entityId,changes,requests)=>activity.run(principal,{module:'glossary',action,entityId,changes},()=>google(base+':batchUpdate',{requests}));
     if(request.action==='editEAdditive'){
       const {expected,data}=request;
       if(![expected,data].every(row=>Array.isArray(row)&&row.length===12&&row.every(value=>typeof value==='string'))||expected[0]!==data[0])throw fail('Некоректний запис.',400);
@@ -183,7 +185,8 @@ export function createGlossaryWriter({environment=process.env,authorize,getAcces
       if(!E_ADDITIVE_COLUMNS.every((column,i)=>values[0]?.[i]===column))throw fail('Перевірте структуру EAdditives.',409);
       const matches=values.map((row,index)=>row[0]===expected[0]?index:-1).filter(i=>i>0);
       if(matches.length!==1||expected.some((v,i)=>String(values[matches[0]][i]??'').trim()!==v))throw fail('Запис змінився. Оновіть довідник.',409);
-      await google(base+':batchUpdate',{requests:rowWrites(book.sheets.EAdditives,matches[0],layout,E_ADDITIVE_COLUMNS,data,value=>({userEnteredValue:{stringValue:value}}),new Set(['e_code']))});
+      if(expected.every((v,i)=>v===data[i]))return {saved:true};
+      await auditedWrite('glossary.e_additive.edit','EAdditives:'+expected[0],{changed:true},rowWrites(book.sheets.EAdditives,matches[0],layout,E_ADDITIVE_COLUMNS,data,value=>({userEnteredValue:{stringValue:value}}),new Set(['e_code'])));
       return {saved:true};
     }
     const valuesUrl=new URL(base+'/values:batchGet');
@@ -196,7 +199,7 @@ export function createGlossaryWriter({environment=process.env,authorize,getAcces
     if(request.action==='editServingForm'){
       const plan=planServingFormEdit(snapshot,request);
       const layout=writeLayout(snapshot.servingForms,FORM_COLUMNS);
-      await google(base+':batchUpdate',{requests:rowWrites(book.sheets.ServingForms,plan.index,layout,FORM_COLUMNS,plan.row,value=>value?{userEnteredValue:{stringValue:value}}:{},new Set(['local_id','system_key']))});
+      await auditedWrite('glossary.form.edit','ServingForms:'+plan.row[0],{changed:true},rowWrites(book.sheets.ServingForms,plan.index,layout,FORM_COLUMNS,plan.row,value=>value?{userEnteredValue:{stringValue:value}}:{},new Set(['local_id','system_key'])));
       return {snapshot:plan.snapshot};
     }
     const matches=(meta.developerMetadata??[]).filter(m=>m.metadataKey===metaKey&&m.location?.spreadsheet);
@@ -223,7 +226,8 @@ export function createGlossaryWriter({environment=process.env,authorize,getAcces
       const fromLayout=writeLayout(snapshot[registryKey(from.registry)],fromColumns);
       requests.push(...rowWrites(book.sheets[from.registry],from.index,fromLayout,fromColumns,fromColumns.map(()=>''),()=>({})));
     }
-    await google(base+':batchUpdate',{requests:[...requests,metadata]});
+    await auditedWrite('glossary.entry.'+(plan.movedFrom?'move':request.action),plan.registry+':'+plan.id,
+      plan.movedFrom?{from_registry:plan.movedFrom.registry,to_registry:plan.registry}:{changed:true},[...requests,metadata]);
     return {snapshot:plan.snapshot,entry:plan.entry};
   }
   return (principal,request)=>{
