@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import { createActivityAudit } from '../../server/integrations/activity-audit.js';
-import { parseAccounts, createAccounts } from '../../server/auth/accounts.js';
+import { parseAccounts, createAccounts, nextAccountId } from '../../server/auth/accounts.js';
 import { createSession } from '../../server/auth/session.js';
 import { createAuthHandler } from '../../server/auth/handler.js';
 import { createHostedSheetsHandler } from '../../server/integrations/hosted-sheets.js';
@@ -251,8 +251,10 @@ test('account writes use current admin, column identity, bcrypt and only a singl
   await assert.rejects(accounts.createUser(actor,{username:'short-user',display_name:'Short',role:'editor',password:'abc12'}),e=>e.accountStatus===400);
   await assert.rejects(accounts.createUser(actor,{username:'long-user',display_name:'Long',role:'editor',password:'ї'.repeat(37)}),e=>e.accountStatus===400);
   const created=await accounts.createUser(actor,{username:'new-user',display_name:'New User',role:'editor',password:'abc123'});
-  assert.equal(created.role,'editor');assert.equal(created.passwordHash,undefined);
+  assert.equal(created.role,'editor');assert.equal(created.passwordHash,undefined);assert.equal(created.id,'101');
   assert.match(batch[0][0].addNamedRange.namedRange.namedRangeId,/^pg_user_[0-9a-f]{64}$/);
+  assert.equal(batch[0][1].appendCells.rows[0].values[0].userEnteredValue.numberValue,101);
+  assert.equal(batch[0][2].addNamedRange.namedRange.namedRangeId,'pg_account_id_101');
   const cells=batch[0][1].appendCells.rows[0].values.map(v=>v.userEnteredValue.stringValue);
   assert.equal(cells[1],'new-user');assert.equal(cells[3],'editor');assert.ok(await bcrypt.compare('abc123',cells[2]));
   assert.equal(cells[9],'');assert.equal(cells[10],'active');assert.equal(cells[11],'1');
@@ -307,4 +309,13 @@ test('simultaneous Users reads are coalesced without stale authorization',async(
   const first=accounts.resolve(actor),second=accounts.resolve(actor);
   release();await Promise.all([first,second]);assert.equal(calls,1);
   current[11]=3;assert.equal(await accounts.resolve(actor),null);assert.equal(calls,2);
+});
+
+test('three-digit account IDs advance past existing rows, placeholders and durable reservations',()=>{
+  const rows=[['username','id'],['first',101],['second','105'],['','106'],['legacy','old-uuid']];
+  assert.equal(nextAccountId(rows,1),'107');
+  assert.equal(nextAccountId(rows,1,[{namedRangeId:'pg_account_id_112'}]),'113');
+  assert.equal(nextAccountId([['id']],0),'101');
+  assert.throws(()=>nextAccountId([['id'],[999]],0),{accountStatus:409});
+  assert.throws(()=>nextAccountId([['id'],[105]],0,[{name:'pg_account_id_999'}]),{accountStatus:409});
 });

@@ -11,7 +11,7 @@ import { createServiceAccountToken, fetchSheetsRead } from '../integrations/glos
 import bcrypt from 'bcryptjs';
 import { canMutate } from '../../src/core/access-policy.js';
 import { createSheetsActivityAudit } from '../integrations/activity-audit.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 const required = ['id','username','password_hash','role','created_at','last_login','display_name','avatar','menu'];
 const optional = ['status','auth_version'];
@@ -50,6 +50,18 @@ export function parseAccounts(rows) {
   });
 }
 
+// Allocated IDs are permanent; include ID-only placeholders and retained
+// atomic reservations, not just active accounts. Never wrap or recycle.
+export function nextAccountId(rows,idIndex,namedRanges=[]){
+  const reserved=namedRanges.flatMap(range=>[range.namedRangeId,range.name])
+    .map(value=>/^pg_account_id_(\d{3})$/.exec(String(value??''))?.[1]).filter(Boolean);
+  const occupied=[...rows.slice(1).map(row=>String(row[idIndex]??'').trim()),...reserved]
+    .filter(value=>/^\d{3}$/.test(value)).map(Number);
+  const next=Math.max(100,...occupied)+1;
+  if(next>999)reject(409,'Three-digit account ID limit reached');
+  return String(next);
+}
+
 export function createAccounts({ environment = process.env, fetcher = globalThis.fetch, getAccessToken = createServiceAccountToken(environment, fetcher), getWriteToken = createServiceAccountToken(environment,fetcher,{scope:'https://www.googleapis.com/auth/spreadsheets'}), activity=createSheetsActivityAudit({getAccessToken:getWriteToken,fetcher}) } = {}) {
   let pendingRead=null;
   async function readRowsFresh(tokenOverride) {
@@ -79,8 +91,11 @@ export function createAccounts({ environment = process.env, fetcher = globalThis
   }
   // The Users tab is the verified gid 0. Revalidate its identity before writes.
   async function verifySheet(token){
-    const response=await fetcher(base()+'?fields=sheets.properties(sheetId,title)',{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)});
-    if(!response.ok||!(await response.json()).sheets?.some(s=>s.properties?.sheetId===0&&s.properties?.title==='Users'))throw new Error('Users write schema unavailable');
+    const response=await fetcher(base()+'?fields=sheets.properties(sheetId,title),namedRanges(namedRangeId,name)',{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw new Error('Users write schema unavailable');
+    const data=await response.json();
+    if(!data.sheets?.some(s=>s.properties?.sheetId===0&&s.properties?.title==='Users'))throw new Error('Users write schema unavailable');
+    return data.namedRanges??[];
   }
   let mutations=Promise.resolve();
   function serialize(task){const result=mutations.then(task);mutations=result.catch(()=>{});return result;}
@@ -90,8 +105,8 @@ export function createAccounts({ environment = process.env, fetcher = globalThis
     const current=accounts.find(a=>a.id===actor.id);
     if(!active(current))reject(401,'Authentication required');
     if(admin&&current.role!=='admin')reject(403,'Forbidden');
-    await verifySheet(token);
-    return {token,rows,accounts,current,schema:writeSchema(rows)};
+    const namedRanges=await verifySheet(token);
+    return {token,rows,accounts,current,schema:writeSchema(rows),namedRanges};
   }
   const active = account => account?.status === 'active' && roles.has(account.role);
   return Object.freeze({
@@ -112,24 +127,28 @@ export function createAccounts({ environment = process.env, fetcher = globalThis
       const username=draft.username.trim(), display_name=draft.display_name.trim(), role=draft.role;
       const passwordHash=await bcrypt.hash(draft.password,12);
       return serialize(async()=>{
-        const {token,rows,accounts,schema,current}=await mutationContext(actor,true);
+        const {token,rows,accounts,schema,current,namedRanges}=await mutationContext(actor,true);
         if(accounts.some(a=>a.username.toLowerCase()===username.toLowerCase()))reject(409,'Username already exists');
         if(rows.length>=999)reject(409,'Users limit reached');
-        const id=randomUUID(), now=new Date().toISOString();
+        const id=nextAccountId(rows,schema.index('id'),namedRanges), now=new Date().toISOString();
         const record={id,username,password_hash:passwordHash,role,created_at:now,last_login:'',display_name,avatar:'penguin',menu:'FALSE',status:'active',auth_version:'1',updated_at:now,updated_by:current.id,password_changed_at:now};
         const values=Array.from({length:rows[0].length},()=>({userEnteredValue:{stringValue:''}}));
-        for(const key of schema.keys)values[schema.index(key)]={userEnteredValue:{stringValue:record[key]??''}};
+        for(const key of schema.keys)values[schema.index(key)]={userEnteredValue:key==='id'?{numberValue:Number(id)}:{stringValue:record[key]??''}};
         // Atomic creation: reserve a deterministic, non-secret username digest
         // using a unique named-range ID in the same batch as appending the row.
         const reservation='pg_user_'+createHash('sha256').update(username.toLowerCase()).digest('hex');
+        const idReservation='pg_account_id_'+id;
         await activity.run(current,{module:'accounts',action:'account.create',entityId:id,changes:{role}},async()=>{
           try{
             await writeBatch(token,[
               {addNamedRange:{namedRange:{namedRangeId:reservation,name:reservation,range:{sheetId:0,startRowIndex:0,endRowIndex:1,startColumnIndex:schema.index('username'),endColumnIndex:schema.index('username')+1}}}},
-              {appendCells:{sheetId:0,rows:[{values}],fields:'userEnteredValue'}}
+              {appendCells:{sheetId:0,rows:[{values}],fields:'userEnteredValue'}},
+              {addNamedRange:{namedRange:{namedRangeId:idReservation,name:idReservation,range:{sheetId:0,startRowIndex:0,endRowIndex:1,startColumnIndex:schema.index('id'),endColumnIndex:schema.index('id')+1}}}}
             ]);
           }catch(error){
-            if((await load()).some(a=>a.username.toLowerCase()===username.toLowerCase()))reject(409,'Username already exists');
+            const latest=await load();
+            if(latest.some(a=>a.username.toLowerCase()===username.toLowerCase()))reject(409,'Username already exists');
+            if(latest.some(a=>a.id===id))reject(409,'Account ID reserved concurrently. Retry creation.');
             throw error;
           }
         });
