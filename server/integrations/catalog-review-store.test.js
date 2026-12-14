@@ -173,17 +173,16 @@ test('public catalog reader projects actual CSV headers without login and cannot
   assert.equal(reads,2);
 });
 
-test('hosted production review requires a session and disables viewer writes',async()=>{
+for(const host of ['pinguin-v5.vercel.app','pinguinds.vercel.app'])test('hosted production review requires a session and disables viewer writes: '+host,async()=>{
   const {createHostedReviewHandler}=await import('../../api/catalog-review-completion.js');
   let role=null,writes=0;
-  const host='pinguin-v5.vercel.app';
   const handler=createHostedReviewHandler({environment:{VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main'},
     accountSession:{read:async()=>role?{id:'verified-account',role}:null},
     store:{snapshot:async()=>({writable:true,completed:[],rows:[]}),set:async(id,completed,actor)=>{assert.equal(actor.id,'verified-account');writes++;}}
   });
-  const call=async(method,origin='https://'+host)=>{
+  const call=async(method,origin='https://'+host,requestHost=host)=>{
     let data;const res={setHeader(){},end(body){data=JSON.parse(body);}};
-    await handler({method,headers:{host,origin,'content-type':'application/json'},body:{id:'188',completed:true}},res);
+    await handler({method,headers:{host:requestHost,origin,'content-type':'application/json'},body:{id:'188',completed:true}},res);
     return [res.statusCode,data];
   };
   assert.equal((await call('GET'))[0],403);
@@ -194,5 +193,6 @@ test('hosted production review requires a session and disables viewer writes',as
   assert.equal((await call('GET'))[1].writable,true);
   assert.equal((await call('PUT','https://example.org'))[0],403);
   assert.equal((await call('PUT'))[0],200);
+  assert.equal((await call('PUT','https://example.org','example.org'))[0],503);
   assert.equal(writes,1);
 });

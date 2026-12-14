@@ -18,7 +18,7 @@ export function createHostedReviewHandler({environment=process.env,accountSessio
   return function handler(req,res){
     const host=req.headers.host,env=environment;
     const production=env.VERCEL_ENV==='production'&&env.VERCEL_GIT_COMMIT_REF==='main'&&
-      typeof host==='string'&&['pinguin-v5.vercel.app',env.VERCEL_URL,env.VERCEL_BRANCH_URL].includes(host);
+      typeof host==='string'&&['pinguin-v5.vercel.app','pinguinds.vercel.app',env.VERCEL_URL,env.VERCEL_BRANCH_URL].includes(host);
     const preview=env.VERCEL_ENV==='preview'&&env.CATALOG_REVIEW_SYNC_ENABLED==='1'&&env.VERCEL_GIT_COMMIT_REF==='work'&&
       typeof host==='string'&&host.endsWith('.vercel.app')&&[env.VERCEL_URL,env.VERCEL_BRANCH_URL].includes(host);
     const enabled=production||preview;
