@@ -17,7 +17,7 @@
 
 - `src/core/auth-api.js`
 - `src/core/access-policy.js`
-  - Глобальна політика viewer: read-only, без Google Sheets переходів, серверні canMutate; [контракт](account.md#viewer--тільки-перегляд).
+  - Глобальна політика viewer: спільні дані read-only, локальні інструменти й FAB доступні, без Google Sheets переходів, серверні canMutate; [контракт](account.md#viewer--тільки-перегляд).
 - `src/core/claim-rules.js`
 - `src/core/claim-rules-source.js`
 - `src/core/clipboard.js`

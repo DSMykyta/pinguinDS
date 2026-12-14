@@ -402,7 +402,9 @@ export function mountShell(host, {registry = pageRegistry, access = null, defaul
       scheduleContextTools();
     },
     onAsideContext: context => {
-      if(context&&access?.readOnly)context={...context,links:(context.links??[]).filter(link=>canOpenSource(link.url,access)),fabAction:null};
+      // Filter external Sheets links, not local actions (Magic, image export).
+      // Shared-data writers suppress their own mutation actions and enforce roles server-side.
+      if(context&&access?.readOnly)context={...context,links:(context.links??[]).filter(link=>canOpenSource(link.url,access))};
       // A title or FAB action alone does not constitute Aside content.
       // Keep the saved pin preference, but never dock an empty panel.
       asideAvailable=context?.unavailable!==true &&
