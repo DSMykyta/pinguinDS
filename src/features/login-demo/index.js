@@ -13,6 +13,7 @@ import { createInput } from '../../ui/input/input.js';
 import { createCloudGradient } from '../../ui/cloud-gradient/cloud-gradient.js';
 import { createPasswordInput } from '../../ui/input/password-input.js';
 import { showToast } from '../../ui/toast/toast.js';
+import { mountButtonSpringPress } from '../../ui/button/button.js';
 import './login-demo.css';
 
 export function mountLoginForm(host, { authenticate, label = 'Вхід', componentTitle, successMessage } = {}) {
@@ -100,9 +101,11 @@ export function mountLoginForm(host, { authenticate, label = 'Вхід', compone
   page.append(scene);
   host.replaceChildren(page);
   cloud.mount();
+  const unmountSpringPress = mountButtonSpringPress(button);
 
   return () => {
     events.abort();
+    unmountSpringPress();
     cloud.destroy();
     login.destroy();
     password.destroy();
