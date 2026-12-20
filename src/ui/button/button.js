@@ -323,3 +323,95 @@ export function mountButtonHoldConfirm(button, {
   holdConfirmState.set(button, controller);
   return controller;
 }
+
+
+/** Optional physical press feedback. Native activation remains owned by the button. */
+export function mountButtonSpringPress(button) {
+  if (!(button instanceof HTMLButtonElement) || !button.matches('.pg-button, .pg-icon-button')) {
+    throw new TypeError('SpringPress requires an existing button');
+  }
+  if (button.hasAttribute('data-pg-spring-press')) throw new Error('SpringPress already mounted');
+  const doc = button.ownerDocument;
+  const win = doc.defaultView;
+  const motion = win.matchMedia('(prefers-reduced-motion: reduce)');
+  const events = new AbortController();
+  const options = { signal: events.signal };
+  const names = ['--pg-spring-x', '--pg-spring-y', '--pg-spring-scale', '--pg-spring-light-x', '--pg-spring-light-y', '--pg-spring-light'];
+  const values = [0, 0, 1, 0, 0, 0];
+  const target = [0, 0, 1, 0, 0, 0];
+  const velocity = values.map(() => 0);
+  let pointer = null, rect = null, frame = 0, last = 0;
+  const blocked = () => button.disabled || button.getAttribute('aria-disabled') === 'true' || button.dataset.pgLoading === 'true';
+  button.dataset.pgSpringPress = '';
+  function paint() {
+    values.forEach((value, i) => button.style.setProperty(names[i], String(value) + ([0, 1, 3, 4].includes(i) ? 'px' : '')));
+  }
+  function tick(now) {
+    frame = 0;
+    const dt = Math.min(0.032, (now - last) / 1000);
+    last = now;
+    let moving = false;
+    for (let i = 0; i < values.length; i++) {
+      velocity[i] += ((target[i] - values[i]) * 380 - velocity[i] * 30) * dt;
+      values[i] += velocity[i] * dt;
+      if (Math.abs(target[i] - values[i]) > 0.001 || Math.abs(velocity[i]) > 0.001) moving = true;
+      else { values[i] = target[i]; velocity[i] = 0; }
+    }
+    paint();
+    if (moving) frame = win.requestAnimationFrame(tick);
+  }
+  function animate() {
+    if (motion.matches) {
+      if (frame) win.cancelAnimationFrame(frame);
+      frame = 0;
+      values.splice(0, values.length, 0, 0, 1, 0, 0, 0);
+      velocity.fill(0);
+      paint();
+      return;
+    }
+    if (!frame) { last = win.performance.now(); frame = win.requestAnimationFrame(tick); }
+  }
+  function release() {
+    pointer = null;
+    target[0] = target[1] = target[5] = 0;
+    target[2] = 1;
+    animate();
+  }
+  function move(event) {
+    if (event.pointerId !== pointer || !rect) return;
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    target[0] = 8 * Math.tanh((x - rect.width / 2) / 90);
+    target[1] = 8 * Math.tanh((y - rect.height / 2) / 90);
+    target[3] = x; target[4] = y;
+    animate();
+  }
+  button.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || blocked() || motion.matches) return;
+    rect = button.getBoundingClientRect();
+    pointer = event.pointerId;
+    target[2] = 1.08; target[5] = 1;
+    move(event);
+  }, options);
+  win.addEventListener('pointermove', move, options);
+  for (const type of ['pointerup', 'pointercancel']) {
+    win.addEventListener(type, event => { if (event.pointerId === pointer) release(); }, options);
+  }
+  button.addEventListener('keydown', event => {
+    if (!blocked() && !motion.matches && [' ', 'Enter'].includes(event.key)) {
+      target[2] = 1.08; animate();
+    }
+  }, options);
+  button.addEventListener('keyup', release, options);
+  button.addEventListener('blur', release, options);
+  win.addEventListener('blur', release, options);
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) release(); }, options);
+  motion.addEventListener('change', release, options);
+  const observer = new MutationObserver(() => { if (blocked()) release(); });
+  observer.observe(button, { attributes: true, attributeFilter: ['disabled', 'aria-disabled', 'data-pg-loading'] });
+  return () => {
+    events.abort(); observer.disconnect();
+    if (frame) win.cancelAnimationFrame(frame);
+    delete button.dataset.pgSpringPress;
+    names.forEach(name => button.style.removeProperty(name));
+  };
+}
