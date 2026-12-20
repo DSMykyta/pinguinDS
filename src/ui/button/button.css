@@ -1198,3 +1198,19 @@
     background-size: 12% 100%;
   }
 }
+
+/* SpringPress: opt-in feedback, without changing the button skin or layout. */
+:is(.pg-button, .pg-icon-button)[data-pg-spring-press] {
+  translate: var(--pg-spring-x, 0px) var(--pg-spring-y, 0px);
+  scale: var(--pg-spring-scale, 1);
+  background-image: radial-gradient(circle at var(--pg-spring-light-x, 0px) var(--pg-spring-light-y, 0px),
+    color-mix(in srgb, currentColor calc(var(--pg-spring-light, 0) * 18%), transparent), transparent 150px);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, currentColor 18%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.pg-button, .pg-icon-button)[data-pg-spring-press] {
+    translate: none;
+    scale: none;
+    background-image: none;
+  }
+}
