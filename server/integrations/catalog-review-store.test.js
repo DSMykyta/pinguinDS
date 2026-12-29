@@ -107,6 +107,11 @@ test('Sheets audit resolves reordered columns and rows by exact local_id; audit 
     }
     if(url.pathname.includes('/values/'))return Response.json({values:[keys]});
     const ranges=url.searchParams.getAll('ranges');
+    if(ranges[0].endsWith('!1:1')){
+      const n=Number(ranges[1].split('!')[1].split(':')[0]);
+      return Response.json({valueRanges:[{values:[['description','local_id','description_ua']]},
+        {values:[['original RU',rows[n-2][2],'original UA']]}]});
+    }
     return Response.json({valueRanges:ranges.map(range=>{
       const letter=range.match(/!([A-Z]+)1:/)[1];
       const i=letter.charCodeAt(0)-65;
@@ -117,7 +122,9 @@ test('Sheets audit resolves reordered columns and rows by exact local_id; audit 
   assert.equal(snapshot.rows[0].ready,true);
   assert.equal(snapshot.rows[0].ids[0],'536,537');
   assert.equal(Object.hasOwn(snapshot.rows[0],'ua'),false);
+  assert.deepEqual(await store.originals('536,537'),{id:'536,537',originalUa:'original UA',originalRu:'original RU'});
   rows.reverse();
+  await assert.rejects(store.originals('536,537'),{status:409});
   await assert.rejects(Promise.resolve().then(()=>store.set('536,537',true)),{status:403});
   await store.set('536,537',true,actor);
   assert.equal(writes[0].start.rowIndex,2);
@@ -195,4 +202,42 @@ for(const host of ['pinguin-v5.vercel.app','pinguinds.vercel.app'])test('hosted 
   assert.equal((await call('PUT'))[0],200);
   assert.equal((await call('PUT','https://example.org','example.org'))[0],503);
   assert.equal(writes,1);
+});
+
+test('review projects all 21 fields by header and keeps four long texts on demand',async()=>{
+  const record={author:'author1',audit_by:'actor1',audit:'TRUE',new_description_ru:'newRu',
+    new_description_ua:'newUa',description:'oldRu',description_ua:'oldUa',identifiers:'[]',barcode:'000123',
+    stock_quantity:'0',vendor_code:'sku1',name:'RU',name_ua:'UA',violation:'detail',violation_level:'high',
+    available:'TRUE',product_url:'https://etalon.sport-atlet.ua/p/run/h=table',etalon_id:'900',category_id:'78',
+    offer_ids:'111,222',local_id:'10000001'};
+  const csv=[Object.keys(record),Object.values(record)].map(row=>row.map(value=>'"'+value+'"').join(',')).join('\r\n');
+  const store=createPublicReviewStore({fetcher:async()=>new Response(csv,{headers:{'content-type':'text/csv'}})});
+  const data=await store.snapshot(),row=data.rows[0];
+  assert.equal(row.name,'UA');
+  assert.equal(row.nameRu,'RU');
+  for(const key of ['author','audit_by','barcode','identifiers','vendor_code','stock_quantity','offer_ids','category_id','violation'])
+    assert.equal(row[key],record[key]);
+  assert.doesNotMatch(JSON.stringify(data),/oldUa|oldRu|newUa|newRu/);
+  assert.deepEqual(await store.originals(record.local_id),{id:record.local_id,originalUa:'oldUa',originalRu:'oldRu'});
+  assert.deepEqual(await store.detail(record.local_id),{id:record.local_id,ua:'newUa',ru:'newRu'});
+  await assert.rejects(store.originals('missing'),{status:404});
+});
+
+test('catalog paging preserves rows and rejects a changed snapshot',async()=>{
+  const rows=Array.from({length:4},(_,i)=>({ids:[String(i)],name:'a'.repeat(800000)}));
+  const store={snapshot:async()=>({completed:[],rows})};
+  async function get(cursor=''){
+    let body;
+    const res={setHeader(){},end(text){body=JSON.parse(text);}};
+    await serveReviewCompletion({method:'GET',headers:{},url:'/?paged=1&cursor='+cursor},res,{origin:'https://example.org',store});
+    return [res.statusCode,body];
+  }
+  const [status,first]=await get();
+  assert.equal(status,200);
+  assert.ok(first.next);
+  const [,last]=await get(first.next);
+  assert.equal(last.next,null);
+  assert.deepEqual([...first.rows,...last.rows],rows);
+  rows.reverse();
+  assert.equal((await get(first.next))[0],409);
 });
