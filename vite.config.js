@@ -45,7 +45,8 @@ function glossaryPlugin(environment, uiTest, localWork){
         const local = loopback(req.socket.remoteAddress) && localHost(req.headers.host);
         let actor=null;
         const scopedStore=uiTest?reviewStore:{
-          snapshot:async()=>{const data=await reviewStore.snapshot();return {...data,writable:data.writable&&['admin','editor'].includes(actor?.role)};},
+          snapshot:async options=>{const data=await reviewStore.snapshot(options);return {...data,writable:data.writable&&['admin','editor'].includes(actor?.role)};},
+          originals:id=>reviewStore.originals(id),
           detail:id=>reviewStore.detail(id),
           set:(id,completed,principal)=>reviewStore.set(id,completed,principal)
         };

@@ -24,7 +24,8 @@ export function createHostedReviewHandler({environment=process.env,accountSessio
     const enabled=production||preview;
     let writable=false;
     const scopedStore={
-      snapshot:async()=>{const data=await store.snapshot();return {...data,writable:writable&&data.writable};},
+      snapshot:async options=>{const data=await store.snapshot(options);return {...data,writable:writable&&data.writable};},
+      originals:id=>store.originals(id),
       detail:id=>store.detail(id),
       set:(id,completed,actor)=>store.set(id,completed,actor)
     };

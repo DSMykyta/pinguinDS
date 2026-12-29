@@ -14,6 +14,9 @@ import reviews from './reviews.json';
 import { TABS } from './manifest.js';
 import { createTabs } from '../../ui/tabs/tabs.js';
 import { createCollectionView } from '../../ui/collection-view/collection-view.js';
+import { loadStoredValue, saveStoredValue } from '../../core/preferences.js';
+import { createSwitch } from '../../ui/switch/switch.js';
+import { createDisclosure } from '../../ui/disclosure/disclosure.js';
 import { createCheckbox } from '../../ui/checkbox/checkbox.js';
 import { createBadge, createBadgeSummary } from '../../ui/badge/badge.js';
 import { canOpenSource } from '../../core/access-policy.js';
@@ -45,7 +48,7 @@ function getLink(row, kind) {
   return ids.length ? { href: etalonUrl(kind, ids), confirmed: row.ids.every(id => Object.hasOwn(CONFIRMED, id)) } : null;
 }
 
-export function mount(host, { localNavigation, registerLocalTabs, setSearchContext, setFooterContent, setPageFabContext, setHeaderActions, access }) {
+export function mount(host, { localNavigation, registerLocalTabs, setAsideContext, setSearchContext, setFooterContent, setPageFabContext, setHeaderActions, access }) {
   const events = new AbortController();
   const view = host.ownerDocument.defaultView;
   const fixture = typeof __PG_UI_TEST__ !== 'undefined' && __PG_UI_TEST__;
@@ -70,9 +73,11 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     progressEvents.dispatchEvent(new Event('change'));
   }
   const allActionsDone=id=>['opened','ua','ru'].every(key=>progress.get(id)?.has(key));
-  async function requestCompletion(body, id) {
+  async function requestCompletion(body, id, original=false, cursor=null) {
     const request = body ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
-    const response = await fetch(COMPLETION_URL + (id===undefined?'':'?id='+encodeURIComponent(id)), { ...request, cache: 'no-store', signal: events.signal });
+    const query=id!==undefined?'?id='+encodeURIComponent(id)+(original?'&original=1':''):
+      body||fixture?'':'?paged=1'+(cursor?'&cursor='+encodeURIComponent(cursor):'');
+    const response = await fetch(COMPLETION_URL + query, { ...request, cache: 'no-store', signal: events.signal });
     if (!response.ok) { const error=await response.json().catch(()=>null); throw Object.assign(new Error(error?.error||'Не вдалося підключитися до таблиці.'),{status:response.status}); }
     return response.json();
   }
@@ -82,6 +87,11 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     const started = revision;
     try {
       const data = await requestCompletion();
+      while(data.next){
+        const page=await requestCompletion(null,undefined,false,data.next);
+        data.rows.push(...page.rows);
+        data.next=page.next;
+      }
       if (!Array.isArray(data.completed) || !data.completed.every(id => typeof id === 'string')) throw new Error('Invalid completion snapshot');
       if (started !== revision || events.signal.aborted) return false;
       if (!fixture && (!Array.isArray(data.rows) || !data.rows.every(row=>Array.isArray(row.ids)&&row.ids.length===1&&typeof row.ids[0]==='string'&&typeof row.ready==='boolean'))) throw new Error('Invalid sheet snapshot');
@@ -188,14 +198,15 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     return element;
   }
   function copyAction(row,key) {
-    const live=!fixture&&(key==='ua'||key==='ru');
+    const original=key==='originalUa'||key==='originalRu';
+    const live=!fixture&&(original||key==='ua'||key==='ru');
     const value=reviewOf(row)?.[key];
-    const enabled=live?(key==='ua'?row.hasUa:row.hasRu)===true:typeof value==='string'&&Boolean(value.trim());
+    const enabled=live?original||(key==='ua'?row.hasUa:row.hasRu)===true:typeof value==='string'&&Boolean(value.trim());
     return {enabled,async run(){
       if(!enabled)return false;
       if(!live)return copyValue(value);
       try {
-        const data=await requestCompletion(null,row.ids[0]);
+        const data=await requestCompletion(null,row.ids[0],original);
         if(data.id!==row.ids[0])throw new Error('Сервер повернув інший запис. Оновіть дані.');
         if(typeof data[key]!=='string'||!data[key].trim()){showToast('Опис недоступний у таблиці.',{type:'warning'});return false;}
         return await copyValue(data[key]);
@@ -313,7 +324,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     { key: 'completed', label: 'Виконано', width: 84, align: 'center', sortable: false, filterable: false, mobileSummary: true, render: completionCell },
     { key: 'ids', label: fixture?'XML':'Local ID', width: 132, sortable: false, filterValue: row => row.ids, render: xmlCell },
     { key: 'name', label: 'Назва', primary: true, wrap: true, render: nameCell },
-    { key: 'ID', label: fixture?'ID':'ID Еталону', width: fixture?65:110, align: fixture?'start':'center', sortable: false, filterable: false, render: (row,context) => linkCell(row, 'ID',context) },
+    { key: 'ID', searchValue:row=>fixture?row.ids.map(id=>CONFIRMED[id]?.ID??id):row.etalonId, label: fixture?'ID':'ID Еталону', width: fixture?65:110, align: fixture?'start':'center', sortable: false, filterable: false, render: (row,context) => linkCell(row, 'ID',context) },
     ...(fixture ? [{ key: 'extID', label: 'extID', width: 72, sortable: false, filterable: false, render: row => linkCell(row, 'extID') }] : []),
     ...(fixture ? [copyColumn('beforeUa', 'Назва UA', 'Копіювати назву UA'),
       copyColumn('beforeRu', 'Назва RU', 'Копіювати назву RU')] : [
@@ -324,16 +335,113 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     copyColumn('ru', 'Опис RU', 'Копіювати опис RU'),
     ...(fixture ? [{ key: 'sources', label: 'Джерела', width: 110, align: 'center', sortable: false, filterable: false, render: sourceCell }] : []),
   ];
-  const doneColumns = columns.flatMap(column => column.key==='ID' ? [column, {
-    key:'productCount', label:'К-сть', width:80, align:'center', sortable:false, filterable:false,
-    render:productCountBadge,
-  }] : [column]);
+  const groups = [
+    ['Товар', ['nameRu','vendor_code','barcode','stock_quantity','category_id']],
+    ['Ідентифікатори та посилання', ['offer_ids','identifiers','productUrl','productCount']],
+    ['Вихідні описи', ['originalUa','originalRu']],
+    ['Перевірка', ['violation','author','audit_by']],
+  ];
+  function field(key,label,width,options={}){
+    return {key,label,width,optional:true,sortable:false,filterable:false,
+      render:row=>String(row[key]??'').trim()||'—',...options};
+  }
+  function idList(key,label){
+    return field(key,label,146,{render(row){
+      const values=String(row[key]??'').split(',').map(value=>value.trim()).filter(Boolean);
+      if(!values.length)return '—';
+      const group=document.createElement('span');
+      group.className='pg-catalog-review__links';
+      group.append(...createBadgeSummary({values,label}));
+      return group;
+    }});
+  }
+  const extras = [
+    field('nameRu','Назва RU',260,{wrap:true,sortable:true}),
+    field('vendor_code','Артикул',144),
+    idList('barcode','Штрихкод'),
+    field('stock_quantity','Залишок',112,{align:'end',sortable:true,sortValue:row=>Number(row.stock_quantity)}),
+    idList('category_id','ID категорії'),
+    idList('offer_ids','ID пропозицій'),
+    field('identifiers','Ідентифікатори',190,{render(row){
+      const raw=String(row.identifiers??'').trim();
+      if(!raw)return '—';
+      let variants;
+      try{variants=JSON.parse(raw);}catch{return raw;}
+      if(!Array.isArray(variants))return raw;
+      const values=variants.map(item=>item&&typeof item==='object'
+        ?Object.entries(item).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>(k==='local_id'?'Offer ID':k)+': '+v).join(' · ')
+        :String(item??'')).filter(Boolean);
+      if(!values.length)return '—';
+      const badge=createBadge({variant:'text',value:String(values.length),label:'Варіанти товару: '+values.length,tone:'secondary',appearance:'soft'}).element;
+      badge.tabIndex=0;
+      badge.dataset.pgTooltip=values.join('\n');
+      badge.dataset.pgTooltipAlways='';
+      return badge;
+    }}),
+    field('productUrl','Посилання',134,{render:row=>row.productUrl&&canOpenSource(row.productUrl,access)
+      ?createLink({label:'Еталон',href:row.productUrl,newTab:true}):'—'}),
+    field('productCount','К-сть карток',128,{align:'center',render:productCountBadge}),
+    {...copyColumn('originalUa','Вихідний UA','Копіювати вихідний опис UA'),optional:true,width:128},
+    {...copyColumn('originalRu','Вихідний RU','Копіювати вихідний опис RU'),optional:true,width:128},
+    field('violation','Деталі порушення',240),
+    field('author','Автор',156),
+    field('audit_by','Хто перевірив',164),
+  ];
+  if(!fixture){
+    // Reserve space for the primary name when fixed-width columns scroll.
+    columns.find(column=>column.key==='name').width=280;
+    for(const [after,keys] of [
+      ['ids',['offer_ids','category_id']],
+      ['name',['nameRu','vendor_code','barcode','identifiers']],
+      ['ID',['productUrl','productCount']],
+      ['available',['stock_quantity']],
+      ['level',['violation','originalUa','originalRu']],
+      ['ru',['author','audit_by']],
+    ]){
+      columns.splice(columns.findIndex(column=>column.key===after)+1,0,...keys.map(key=>extras.find(field=>field.key===key)));
+    }
+  }
   const collections = Object.fromEntries(TABS.map(tab => [tab.id, createCollectionView({
-    label: tab.label, columns:tab.id==='done'?doneColumns:columns, getRowId: row => row.ids[0],
+    label: tab.label, columns, getRowId: row => row.ids[0],
     rows: null, pageSize, getRowWeight:productCount, modes: tab.id==='pending'?['table','card']:['table'],
     modeStorageKey:'pg:v1:catalog-review:'+tab.id+':view',
     renderCard,renderCardAction:tab.id==='pending'&&!access?.readOnly?renderCardAction:null,onModeChange:()=>syncContext(),
   })]));
+  const controls=document.createElement('div');
+  controls.className='pg-collection-view__aside-controls';
+  const widgets=[];
+  const preference='pg:v1:catalog-review:columns';
+  const enabled=new Set();
+  if(!fixture){
+    let storage;
+    try{storage=view.localStorage;}catch{}
+    const saved=loadStoredValue(storage,preference);
+    if(Array.isArray(saved))for(const field of extras)if(saved.includes(field.key))enabled.add(field.key);
+    for(const [label,keys] of groups){
+      const content=document.createElement('div');
+      content.className='pg-collection-view__aside-controls';
+      const disclosure=createDisclosure({label,content,expanded:label==='Товар'});
+      const syncCount=()=>disclosure.setCount(keys.filter(key=>enabled.has(key)).length);
+      for(const key of keys){
+        const column=extras.find(item=>item.key===key);
+        const apply=visible=>{
+          for(const collection of Object.values(collections))collection.setColumnVisible(key,visible);
+        };
+        if(enabled.has(key))apply(true);
+        const toggle=createSwitch({label:column.label,checked:enabled.has(key),onChange(visible){
+          apply(visible);
+          if(visible)enabled.add(key);else enabled.delete(key);
+          syncCount();
+          saveStoredValue(storage,preference,[...enabled]);
+        }});
+        widgets.push(toggle);
+        content.append(toggle.element);
+      }
+      syncCount();
+      widgets.push(disclosure);
+      controls.append(disclosure.element);
+    }
+  }
   function paint() {
     if (!loading) {
       if(loadError&&!hasSnapshot)collections[active].setDataState('error',loadError);
@@ -357,7 +465,9 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     idPrefix: 'pg-catalog-review', label: 'Перевірка описів', navHost: localNavigation,
     items: TABS.map(tab => ({ ...tab, content: collections[tab.id].element, scroll: 'contained' })),
     onChange(id) {
+      const query=collections[active].getQuery();
       active = id;
+      if(collections[id].getQuery()!==query)collections[id].setQuery(query);
       const collection = collections[id];
       if(collection.getMode()!=='card')collection.setPageSize(pageSize);
       collection.setPage(1);
@@ -368,11 +478,18 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
   });
   host.replaceChildren(tabs.element);
   registerLocalTabs(tabs);
-  setSearchContext(false);
+  if(!fixture)setAsideContext?.({title:'Стовпці таблиці',controls});
+  setSearchContext({
+    label:'Пошук товарів',placeholder:'Назва, ID, артикул або штрихкод',
+    onQuery:value=>collections[active].setQuery(value),
+  });
   view?.addEventListener('focus', () => {if(Date.now()-lastRefresh>=60000)void refreshCompletion();}, { signal: events.signal });
   void refreshCompletion();
   return () => {
     events.abort();headerActions.remove();
+    setSearchContext(null);
+    if(!fixture)setAsideContext?.(null);
+    widgets.forEach(widget=>widget.destroy());
     Object.values(collections).forEach(collection => collection.destroy());
     tabs.destroy();
   };

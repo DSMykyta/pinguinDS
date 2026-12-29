@@ -6,6 +6,7 @@
  * ║ ПРИНЦИП: Допускає лише запити зі свого сайту та булеві значення.
  * ╚
  */
+import { createHash } from 'node:crypto';
 import { completedIds, reviewError } from './catalog-review-store.js';
 
 export async function serveReviewCompletion(req, res, { store, origin, authorize }) {
@@ -20,9 +21,26 @@ export async function serveReviewCompletion(req, res, { store, origin, authorize
     const principal=authorize?await authorize(req,res):null;
     if (authorize && !principal) return send(403, { error: 'Доступ заборонено.' });
     if (req.method === 'GET') {
-      const id = new URL(req.url ?? '/', 'http://localhost').searchParams.get('id');
+      const params = new URL(req.url ?? '/', 'http://localhost').searchParams;
+      const id = params.get('id');
+      if (id !== null && params.get('original') === '1' && store.originals) return send(200, await store.originals(id));
       if (id !== null && store.detail) return send(200, await store.detail(id));
-      return send(200, store.snapshot ? await store.snapshot() : { completed: completedIds(await store.read()) });
+      if(!store.snapshot)return send(200,{completed:completedIds(await store.read())});
+      const cursor=params.get('cursor');
+      const data=await store.snapshot({continuation:Boolean(cursor)});
+      if(!params.has('paged'))return send(200,data);
+      // Reject mixed snapshots when different instances serve consecutive pages.
+      const digest=createHash('sha256').update(JSON.stringify(data)).digest('hex');
+      const start=cursor?Number(cursor.split('.')[1]):0;
+      if(cursor&&(cursor!==digest+'.'+start||!Number.isSafeInteger(start)||start<=0||start>=data.rows.length))
+        return send(409,{error:'Таблиця змінилася під час завантаження. Оновіть дані.'});
+      let end=start,bytes=0;
+      while(end<data.rows.length){
+        bytes+=Buffer.byteLength(JSON.stringify(data.rows[end]))+1;
+        if(bytes>3000000&&end>start)break;
+        end++;
+      }
+      return send(200,{...data,rows:data.rows.slice(start,end),next:end<data.rows.length?digest+'.'+end:null});
     }
     if (req.method !== 'PUT') return send(405, { error: 'Непідтримувана дія.' });
     if (req.headers.origin !== origin ||

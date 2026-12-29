@@ -103,6 +103,12 @@ export const REVIEW_SPREADSHEET_ID = '1UlpAydvbdoAxSZ9jCAtvHdN6QpywYzUlwEQcfoDr3
 export const REVIEW_SHEET_ID = 1643675198;
 const REVIEW_TAB = 'test_clean_grouped_etalon_legal_levels.csv';
 const REVIEW_KEYS = ['local_id','etalon_id','product_url','available','violation_level','name_ua','new_description_ua','new_description_ru','audit'];
+const METADATA = ['offer_ids','category_id','violation','name','vendor_code','stock_quantity','barcode','identifiers','audit_by','author'];
+const ORIGINALS = ['description_ua','description'];
+function reviewKeys(header,originals=false){
+  const present=new Set(header?.map(value=>String(value).trim()));
+  return [...REVIEW_KEYS,...METADATA,...(originals?ORIGINALS:[])].filter(key=>REVIEW_KEYS.includes(key)||present.has(key));
+}
 const columnLetter = index => {
   let n=index+1, label='';
   while(n>0){n--;label=String.fromCharCode(65+n%26)+label;n=Math.floor(n/26);}
@@ -130,9 +136,23 @@ export function createSheetsReviewStore({getAccessToken,fetcher=globalThis.fetch
     }
     return response.json();
   }
+  async function readOriginals(row){
+    const params=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE'});
+    const n=row.rowIndex+1;
+    params.append('ranges',tab+'!1:1');
+    params.append('ranges',tab+'!'+n+':'+n);
+    const {valueRanges}=await request('/values:batchGet?'+params);
+    const header=valueRanges?.[0]?.values?.[0];
+    const values=valueRanges?.[1]?.values?.[0];
+    const schema=resolveSheetColumns(header,['local_id',...ORIGINALS],{allowUnknown:true});
+    if(String(values?.[schema.index('local_id')]??'')!==row.id)
+      throw reviewError(409,'Позиція товару змінилася. Оновіть таблицю.');
+    return {id:row.id,originalUa:textValue(values[schema.index('description_ua')]),
+      originalRu:textValue(values[schema.index('description')])};
+  }
   async function load(){
     const header=await request('/values/'+encodeURIComponent(tab+'!1:1')+'?valueRenderOption=UNFORMATTED_VALUE');
-    const keys=header.values?.[0]?.includes('audit_by')?[...REVIEW_KEYS,'audit_by']:REVIEW_KEYS;
+    const keys=reviewKeys(header.values?.[0]);
     const schema=resolveSheetColumns(header.values?.[0],keys,{allowUnknown:true});
     const params=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE',majorDimension:'COLUMNS'});
     for(const key of keys){const letter=columnLetter(schema.index(key));params.append('ranges',tab+'!'+letter+'1:'+letter);}
@@ -162,7 +182,7 @@ export function createSheetsReviewStore({getAccessToken,fetcher=globalThis.fetch
       const cell=sheet?.data?.find(d=>(d.startRow??0)===confirmed.rowIndex&&(d.startColumn??0)===index)?.rowData?.[0]?.values?.[0];
       if(cell?.note!==note)throw reviewError(409,'Google Sheets не підтвердив ідентифікатор події аудиту.');
     };
-  },{detailTtl:10000,activity});
+  },{detailTtl:10000,activity,readOriginals});
 }
 function projectReviewColumns(cols,auditIndex,auditByIndex=null){
     const rows=[],ids=new Set();
@@ -178,13 +198,15 @@ function projectReviewColumns(cols,auditIndex,auditByIndex=null){
       const audit=cols.audit[i];
       if(audit!==true&&audit!==false&&audit!==undefined&&audit!=='')throw reviewError(503,'Некоректне значення audit.');
       const ua=textValue(cols.new_description_ua[i]),ru=textValue(cols.new_description_ru[i]);
-      rows.push({id,rowIndex:i+1,name:String(cols.name_ua[i]??''),etalonId:String(cols.etalon_id[i]??''),
+      const metadata=Object.fromEntries(METADATA.map(key=>[key==='name'?'nameRu':key,String(cols[key]?.[i]??'')]));
+      rows.push({metadata,originalUa:textValue(cols.description_ua?.[i]),originalRu:textValue(cols.description?.[i]),
+        id,rowIndex:i+1,name:String(cols.name_ua[i]??''),etalonId:String(cols.etalon_id[i]??''),
         productUrl:safeProductUrl(cols.product_url[i]),available:cols.available[i]===true,
         level:textValue(cols.violation_level[i]),ua,ru,ready:Boolean(ua.trim()&&ru.trim()),completed:audit===true,auditBy:String(cols.audit_by?.[i]??'')});
     }
     return {rows,auditIndex,auditByIndex};
 }
-function createReviewOperations(load,writeAudit,{detailTtl=0,activity}={}){
+function createReviewOperations(load,writeAudit,{detailTtl=0,activity,readOriginals}={}){
   let queue=Promise.resolve(), pending=null, cached=null, generation=0;
   function invalidate(){generation++;cached=null;pending=null;}
   function read(allowCached=false){
@@ -201,11 +223,18 @@ function createReviewOperations(load,writeAudit,{detailTtl=0,activity}={}){
     return row;
   };
   return {
-    async snapshot(){
-      const {rows,auditByIndex}=await read();
-      return {writable:Boolean(writeAudit&&activity&&auditByIndex!==null),completed:rows.filter(r=>r.completed).map(r=>r.id),rows:rows.map(({id,name,etalonId,productUrl,available,level,ready,ua,ru})=>({
-        ids:[id],name,etalonId,productUrl,available,level,ready,hasUa:Boolean(ua.trim()),hasRu:Boolean(ru.trim())
+    async snapshot({continuation=false}={}){
+      const {rows,auditByIndex}=await read(continuation);
+      return {writable:Boolean(writeAudit&&activity&&auditByIndex!==null),completed:rows.filter(r=>r.completed).map(r=>r.id),rows:rows.map(({metadata,id,name,etalonId,productUrl,available,level,ready,ua,ru})=>({
+        ...metadata,ids:[id],name,etalonId,productUrl,available,level,ready,hasUa:Boolean(ua.trim()),hasRu:Boolean(ru.trim())
       }))};
+    },
+    async originals(id){
+      if(!validReviewId(id))throw reviewError(400,'Некоректний local_id.');
+      const row=find(await read(true),id);
+      if(readOriginals)return readOriginals(row);
+      const {originalUa,originalRu}=row;
+      return {id,originalUa,originalRu};
     },
     async detail(id){const {ua,ru}=find(await read(true),id);return {id,ua,ru};},
     set(id,completed,actor){
@@ -248,11 +277,12 @@ export function createPublicReviewStore({fetcher=globalThis.fetch}={}){
       if(!response.ok||!/^((text|application)\/csv|application\/octet-stream)(?:;|$)/i.test(response.headers.get('content-type')??''))
         throw reviewError(503,'Не вдалося прочитати CSV таблиці «Перевірка текстів».');
       // One export keeps identities, descriptions and audit aligned even if
-      // columns are reordered. Do not return the original descriptions.
+      // columns are reordered. Keep long text out of the snapshot.
       const rows=parseSheetCsv(await response.text(),{maxChars:48_000_000});
       if(rows.length>10000)throw reviewError(503,'Перевищено ліміт рядків таблиці.');
-      const schema=resolveSheetColumns(rows[0],REVIEW_KEYS,{allowUnknown:true});
-      const cols=Object.fromEntries(REVIEW_KEYS.map(key=>[key,rows.slice(1).map(row=>row[schema.index(key)]??'')]));
+      const keys=reviewKeys(rows[0],true);
+      const schema=resolveSheetColumns(rows[0],keys,{allowUnknown:true});
+      const cols=Object.fromEntries(keys.map(key=>[key,rows.slice(1).map(row=>row[schema.index(key)]??'')]));
       const bool=(value)=>{
         const s=String(value).trim().toUpperCase();
         if(s==='TRUE')return true;

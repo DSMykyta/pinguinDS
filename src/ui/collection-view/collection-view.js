@@ -146,11 +146,13 @@ export function createCollectionView({
   const controller=new AbortController();
   const clearPhotoGlow=mountPhotoCharmHover(tiles,{tileSelector:'.pg-collection-view__tile',cardSelector:'.pg-collection-view__card',signal:controller.signal});
   const headers=new Map();
+  const hiddenColumns=new Set(columns.filter(column=>column.optional).map(column=>column.key));
   const filters=new Map();
   const selected=new Set();
   const editColumnKey=columns.find(column=>column.primary)?.key??columns[0].key;
   // A compact record can nominate its two most useful secondary fields.
   // The same cells remain available on desktop and in the expanded record.
+  if(hiddenColumns.has(editColumnKey))throw new TypeError('Primary column cannot be optional');
   const secondary=columns.filter(column=>column.key!==editColumnKey);
   const nominated=secondary.filter(column=>column.mobileSummary===true);
   const summaryKeys=new Set([editColumnKey,...(nominated.length?nominated:secondary.slice(0,2)).map(column=>column.key)]);
@@ -382,7 +384,7 @@ export function createCollectionView({
     });
     th.append(control.element);
     headers.set(column.key,{th,control});
-    heading.append(th);
+    if(!hiddenColumns.has(column.key))heading.append(th);
   }
 
   if(rowActions.length) {
@@ -611,6 +613,7 @@ export function createCollectionView({
         tr.append(cell);
       }
       for(const column of columns) {
+        if(hiddenColumns.has(column.key))continue;
         const td=document.createElement('td');
         td.dataset.pgColumn=column.key;
         td.dataset.pgColumnLabel=column.label;
@@ -874,6 +877,25 @@ export function createCollectionView({
     // Selected IDs can stay the same while their search/result scope changes.
     if(selected.size||previousSelectionSize)notifySelection();
   }
+  function setColumnVisible(key,visible) {
+    const index=columns.findIndex(column=>column.key===key&&column.optional);
+    if(index<0)throw new RangeError('Expected optional column');
+    if(Boolean(visible)===!hiddenColumns.has(key))return;
+    closeHeaders();
+    const {th}=headers.get(key);
+    if(visible){
+      hiddenColumns.delete(key);
+      const next=columns.slice(index+1).find(column=>!hiddenColumns.has(column.key));
+      heading.insertBefore(th,next?headers.get(next.key).th:heading.querySelector('.pg-collection-view__actions-cell'));
+    }else{
+      hiddenColumns.add(key);
+      th.remove();
+      if(sort?.key===key)sort=null;
+      if(filters.delete(key))onFiltersChange?.(getFilters());
+    }
+    sortedCache=null;
+    renderData();
+  }
   function setQuery(next) {
     closeHeaders();
     query=String(next??'');
@@ -949,7 +971,7 @@ export function createCollectionView({
     getDensity:()=>currentDensity,setDensity,
     getRows:()=>[...sortedRows()],getVisibleRows,getSort:()=>sort?{...sort}:null,
     getFilters,setFilter,clearFilters,
-    setSort,getQuery:()=>query,setQuery,getSelectedIds,getSelectionSummary,
+    setColumnVisible,setSort,getQuery:()=>query,setQuery,getSelectedIds,getSelectionSummary,
     getDataState:()=>dataState,getPresentation,hasCollectionControls,setDataState,clearSelection() {
       if(!selected.size)return;selected.clear();syncSelection();notifySelection();
     },
