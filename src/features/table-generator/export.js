@@ -9,6 +9,7 @@
  * ╚════════════════════════════════════════════════════════════════════════════════════════════════════╝
  */
 
+import { safetyRows } from '../../core/product-safety.js';
 import { isServingHeader, isBasisHeader } from './serving-language.js';
 import { getServingIssue } from './serving-validation.js';
 import { getQuantityIssue } from './nutrition-quantity.js';
@@ -87,6 +88,7 @@ export function exportBr(entries) {
 export function getTableResult({ entries, language }, overrides) {
   const capabilities = resolveTableCapabilities(overrides);
   const errors = [];
+  for(const [id,hits] of safetyRows(entries)) for(const hit of hits) if(hit.blocking) errors.push({id,code:'product-safety-p0',message:hit.reason});
   const ingredientIds=getIngredientRowIds(entries);
   for (const row of entries) {
     // Only confirmed corrections in visible, exported content are blocking.

@@ -210,7 +210,7 @@ export function mountClaimDiagnostics({ editor, results, scan } = {}) {
     }
     const message = scanError ? 'Не вдалося перевірити весь текст. Перевірте коротші фрагменти окремо.'
       : findings.length ? ''
-      : blocks.length ? 'Збігів із правилами не знайдено. Склад і етикетку ця перевірка не оцінює.' : 'Вставте або введіть опис для перевірки.';
+      : blocks.length ? 'Збігів із правилами не знайдено. Повний склад, добове дозування та етикетку потрібно звірити окремо.' : 'Вставте або введіть опис для перевірки.';
     if (status.textContent !== message) status.textContent = message;
     status.hidden = !message;
     const signature = JSON.stringify([...groups].map(([id, hits]) => [

@@ -83,6 +83,7 @@ test('Sheets audit resolves reordered columns and rows by exact local_id; audit 
   let rows=[[false,'First','536,537','RU','UA',true,'https://etalon.sport-atlet.ua/p/run/h=table','495,496','high',''],
     [false,'Second','123','','',false,'','123','critical','']];
   const writes=[],events=[],notes=new Map();
+  let originalUa='original UA';
   const actor={id:'account-1',role:'editor'},second={id:'account-2',role:'admin'};
   const activity=createActivityAudit({append:async event=>events.push(event)});
   const store=createSheetsReviewStore({activity,getAccessToken:async()=> 'test',fetcher:async (raw,init={})=>{
@@ -110,7 +111,7 @@ test('Sheets audit resolves reordered columns and rows by exact local_id; audit 
     if(ranges[0].endsWith('!1:1')){
       const n=Number(ranges[1].split('!')[1].split(':')[0]);
       return Response.json({valueRanges:[{values:[['description','local_id','description_ua']]},
-        {values:[['original RU',rows[n-2][2],'original UA']]}]});
+        {values:[['original RU',rows[n-2][2],originalUa]]}]});
     }
     return Response.json({valueRanges:ranges.map(range=>{
       const letter=range.match(/!([A-Z]+)1:/)[1];
@@ -126,6 +127,10 @@ test('Sheets audit resolves reordered columns and rows by exact local_id; audit 
   rows.reverse();
   await assert.rejects(store.originals('536,537'),{status:409});
   await assert.rejects(Promise.resolve().then(()=>store.set('536,537',true)),{status:403});
+  originalUa='<p>Склад: <strong>DHEA</strong></p>';
+  await assert.rejects(store.set('536,537',true,actor),{status:409,message:/P0 BLOCK/});
+  assert.equal(writes.length,0);
+  originalUa='original UA';
   await store.set('536,537',true,actor);
   assert.equal(writes[0].start.rowIndex,2);
   assert.equal(rows[1][9],actor.id);

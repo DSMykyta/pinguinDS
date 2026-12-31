@@ -115,7 +115,9 @@ test('main quality badges are independent of rounded macros and amino badges', (
   assert.equal(read({nutritionQualityHints:false}).has(sugar.id),false);
   assert.equal(read({nutritionQualityHints:false}).get(protein.id).massShare,'26%');
   assert.equal(read({nutrientMassShare:false,essentialAminoAcidHints:false}).get(sugar.id).checks[0].label,'Sugar Free');
-  assert.equal(read({nutrientMassShare:false,essentialAminoAcidHints:false,nutritionQualityHints:false}).size,0);
+  const onlyP0=read({nutrientMassShare:false,essentialAminoAcidHints:false,nutritionQualityHints:false});
+  assert.equal(onlyP0.size,1);
+  assert.deepEqual(labels(onlyP0,vitamin),['P0 REVIEW']);
   model.updateEntry(sugar.id,{value:'3 г'});
   assert.ok(labels(read(),sugar).includes('Low Sugar'));
   model.updateEntry(sugar.id,{value:'30 г'});

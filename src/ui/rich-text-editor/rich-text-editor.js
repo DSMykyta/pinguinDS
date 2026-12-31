@@ -29,7 +29,7 @@ let nextId = 0;
 
 export function createRichTextEditor({
   content = '', editable = true, toolbar = true, code = true, stats = true,
-  label = 'Редактор тексту', layout = 'auto', format: initialFormat = 'html', headerNote = '', onChange, onModeChange, onNotify,
+  label = 'Редактор тексту', layout = 'auto', format: initialFormat = 'html', headerNote = '', onChange, onModeChange, onNotify, getCopyIssue,
 } = {}) {
   if (!['html', 'markdown'].includes(initialFormat)) throw new TypeError('Unknown document format');
   if (!['auto', 'contained'].includes(layout)) throw new TypeError('Unknown editor layout');
@@ -154,6 +154,12 @@ export function createRichTextEditor({
     holder.append(parseSafeHtml(getHTML()));
     return getEditorDocumentText(holder);
   };
+  const allowCopy = () => {
+    const issue = getCopyIssue?.(getText());
+    if (!issue) return true;
+    notify(issue, 'error');
+    return false;
+  };
   const read = () => ({ html: getHTML(), format, markdown: format === 'markdown' ? getSource() : null,
     selection: mode === 'editor' ? captureSelection(input) : null });
   function emit() {
@@ -245,7 +251,7 @@ export function createRichTextEditor({
     return getEditorDocumentText(holder);
   }
   const controls = Object.freeze({
-    getHTML, getText, getSource, getCopyValue, notify, notifyCopied, formatName, sourceToHtml: sourceHtml,
+    getHTML, getText, getSource, getCopyValue, allowCopy, notify, notifyCopied, formatName, sourceToHtml: sourceHtml,
     getFormat: () => format, setFormat,
     canEdit: () => isEditable,
     getMode: () => mode,
@@ -307,7 +313,7 @@ export function createRichTextEditor({
       onFormat: next => { if (code && next !== format) updateFormat(next); },
       onMarkdown: value => { if (code) markdownCache = { html: serializeSafeHtml(input), value }; },
     }),
-    mountEditorCopy({ input, source, getFormat: () => format, notify: notifyCopied }),
+    mountEditorCopy({ input, source, getFormat: () => format, notify: notifyCopied, allowCopy }),
   ];
   if (toolbar) views.push(mountEditorToolbar({ host: toolsHost, triggerHost, controls, root: input }));
   if (code) views.push(mountEditorModeSwitch({ host: modeHost, controls, editorId: input.id, sourceId: source.id }));

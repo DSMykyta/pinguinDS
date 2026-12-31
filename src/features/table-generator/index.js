@@ -75,7 +75,7 @@ export function createTableGenerator(overrides) {
   element.append(table);
   const rows = new Map();
   const compact = window.matchMedia('(max-width: 640px)');
-  const hasRowHints = capabilities.nutrientMassShare || capabilities.essentialAminoAcidHints || capabilities.nutritionQualityHints;
+  const hasRowHints = true; // P0 is always active.
   function syncRowHints() {
     if (!hasRowHints) return;
     const hints = getTableRowHints(model.getSnapshot().entries, capabilities, model.getLanguage());
@@ -185,7 +185,7 @@ export function createTableGenerator(overrides) {
         const selection=content.ownerDocument.getSelection();
         if(content.firstChild)selection?.collapse(content.firstChild,start+suggestion.length);
       }}):null;
-      const hintBadges = (key === 'value' ? hasRowHints : capabilities.nutritionQualityHints) ? createRowHintBadges() : null;
+      const hintBadges = createRowHintBadges();
       let cellLayout = hintBadges ? document.createElement('span') : null;
       if (cellLayout) cellLayout.className = 'pg-table__cell-layout';
       function validateLanguage(state) {

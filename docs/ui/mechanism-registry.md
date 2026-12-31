@@ -20,6 +20,8 @@
   - Глобальна політика viewer: спільні дані read-only, локальні інструменти й FAB доступні, без Google Sheets переходів, серверні canMutate; [контракт](account.md#viewer--тільки-перегляд).
 - `src/core/claim-rules.js`
 - `src/core/claim-rules-source.js`
+- `src/core/product-safety.js`
+  - P0: внутрішній незнімний набір заборон і кількісних меж, використовує той самий Claim Rules matcher, чинні Badge/Reveal та copy/audit guards. [Контракт](claim-rules.md#p0--внутрішній-контроль-речовин).
 - `src/core/clipboard.js`
 - `src/core/e-additives.js`
 - `src/core/brands.js`

@@ -9,7 +9,7 @@
  * ╚════════════════════════════════════════════════════════════════════════════════════════════════════╝
  */
 
-import { scanClaimText } from '../../core/claim-rules.js';
+import { scanSafetyWithClaims, getSafetyIssue } from '../../core/product-safety.js';
 import { loadClaimRules } from '../../core/claim-rules-source.js';
 import { showConfirmDialog, showDialog } from '../../ui/dialog/dialog.js';
 import { EDITOR_COPY_SHORTCUTS } from '../../ui/rich-text-editor/copy.js';
@@ -39,7 +39,7 @@ function ensureStatus(message, state) {
   message.textContent = {
     loading: 'Завантажую правила для описів дієтичних добавок…',
     ready: '',
-    unavailable: 'Правила Google Sheets недоступні. Текст можна редагувати, але його не перевірено.',
+    unavailable: 'Правила Google Sheets недоступні. Локальні заборони P0 діють; загальні твердження не перевірено.',
   }[state];
   message.hidden = state === 'ready';
 }
@@ -108,6 +108,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     label: 'Опис товару',
     layout: 'contained',
     onNotify: (message, type) => showToast(message, { type }),
+    getCopyIssue: text => getSafetyIssue(text)?.reason,
     onChange() {
       dirty = true;
       view.clearTimeout(saveTimer);
@@ -159,24 +160,23 @@ export function mount(host, { localNavigation, registerLocalTabs, setSearchConte
     const current = ++revision;
     view.clearTimeout(scanTimer);
     diagnostics?.destroy();
-    diagnostics = null;
-    results.hidden = true;
+    diagnostics = mountClaimDiagnostics({ editor, results, scan: value => scanSafetyWithClaims(value) });
+    results.hidden = false;
+    diagnostics.refresh();
     setButtonLoading(refresh, true);
     ensureStatus(status, 'loading');
     try {
       const rules = await loadClaimRules({ force });
       if (disposed || signal?.aborted || current !== revision) return;
-      diagnostics = mountClaimDiagnostics({ editor, results, scan: value => scanClaimText(value, rules) });
+      diagnostics?.destroy();
+      diagnostics = mountClaimDiagnostics({ editor, results, scan: value => scanSafetyWithClaims(value, rules) });
       results.hidden = false;
       ensureStatus(status, 'ready');
       diagnostics.refresh();
     } catch {
       if (disposed || signal?.aborted || current !== revision) return;
-      diagnostics?.destroy();
-      diagnostics = null;
-      results.hidden = true;
       ensureStatus(status, 'unavailable');
-      showToast('Правила недоступні. Текст не перевірено.', { type: 'warning' });
+      showToast('Правила Google Sheets недоступні. Локальні P0 працюють.', { type: 'warning' });
     } finally {
       if (!disposed && !signal?.aborted && current === revision) setButtonLoading(refresh, false);
     }

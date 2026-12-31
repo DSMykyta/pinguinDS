@@ -6,6 +6,7 @@
  * ║ ПРИНЦИП: Зберігає тексти й форматування; повторює запис після конфлікту.
  * ╚
  */
+import { getSafetyIssue, safetyVisibleText } from '../../src/core/product-safety.js';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -206,6 +207,10 @@ function projectReviewColumns(cols,auditIndex,auditByIndex=null){
     }
     return {rows,auditIndex,auditByIndex};
 }
+function p0Reason(...values){
+  for(const value of values){const hit=getSafetyIssue(safetyVisibleText(value));if(hit)return hit.reason;}
+  return '';
+}
 function createReviewOperations(load,writeAudit,{detailTtl=0,activity,readOriginals}={}){
   let queue=Promise.resolve(), pending=null, cached=null, generation=0;
   function invalidate(){generation++;cached=null;pending=null;}
@@ -226,7 +231,8 @@ function createReviewOperations(load,writeAudit,{detailTtl=0,activity,readOrigin
     async snapshot({continuation=false}={}){
       const {rows,auditByIndex}=await read(continuation);
       return {writable:Boolean(writeAudit&&activity&&auditByIndex!==null),completed:rows.filter(r=>r.completed).map(r=>r.id),rows:rows.map(({metadata,id,name,etalonId,productUrl,available,level,ready,ua,ru})=>({
-        ...metadata,ids:[id],name,etalonId,productUrl,available,level,ready,hasUa:Boolean(ua.trim()),hasRu:Boolean(ru.trim())
+        ...metadata,ids:[id],name,etalonId,productUrl,available,level,ready,hasUa:Boolean(ua.trim()),hasRu:Boolean(ru.trim()),
+        ...(p0Reason(name,metadata.nameRu)?{safetyReason:p0Reason(name,metadata.nameRu)}:{})
       }))};
     },
     async originals(id){
@@ -236,7 +242,12 @@ function createReviewOperations(load,writeAudit,{detailTtl=0,activity,readOrigin
       const {originalUa,originalRu}=row;
       return {id,originalUa,originalRu};
     },
-    async detail(id){const {ua,ru}=find(await read(true),id);return {id,ua,ru};},
+    async detail(id){
+      const row=find(await read(true),id),{ua,ru}=row;
+      const originals=readOriginals?await readOriginals(row):row;
+      const safetyReason=p0Reason(row.name,row.metadata.nameRu,ua,ru,originals.originalUa,originals.originalRu);
+      return {id,ua,ru,...(safetyReason?{safetyReason}:{})};
+    },
     set(id,completed,actor){
       if(!validReviewId(id)||typeof completed!=='boolean')throw reviewError(400,'Неправильний local_id або стан галочки.');
       if(!writeAudit||!activity)throw reviewError(503,'Запис audit потребує Service Account і журналу дій.');
@@ -245,6 +256,11 @@ function createReviewOperations(load,writeAudit,{detailTtl=0,activity,readOrigin
         invalidate();
         const data=await load(),row=find(data,id);
         if(completed&&!row.ready)throw reviewError(409,'Спочатку підготуйте обидва описи.');
+        if(completed){
+          const originals=readOriginals?await readOriginals(row):row;
+          const reason=p0Reason(row.name,row.metadata.nameRu,row.ua,row.ru,originals.originalUa,originals.originalRu);
+          if(reason)throw reviewError(409,reason);
+        }
         if(row.completed===completed)return;
         if(data.auditByIndex===null)throw reviewError(503,'Не налаштовано колонку audit_by.');
         try{

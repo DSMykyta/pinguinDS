@@ -55,12 +55,13 @@ function sourceAsClipboardHtml(html, doc) {
 }
 
 /** Copy a visual selection as literal, sanitized HTML source in both MIME paths. */
-export function mountEditorCopy({ input, source, getFormat = () => 'html', notify = () => {} }) {
+export function mountEditorCopy({ input, source, getFormat = () => 'html', notify = () => {}, allowCopy = () => true }) {
   const controller = new AbortController();
   input.addEventListener('copy', event => {
     const selection = input.ownerDocument.getSelection();
     if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return;
 
+    if (!allowCopy()) { event.preventDefault(); return; }
     const html = serializeEditorSelection(input, selection.getRangeAt(0));
     if (!html) return;
     // Paste into textarea => raw tags; paste into rich editor => visible tags.
@@ -74,7 +75,10 @@ export function mountEditorCopy({ input, source, getFormat = () => 'html', notif
     notify(format);
   }, { signal: controller.signal });
   source?.addEventListener('copy', event => {
-    if (!event.defaultPrevented && event.clipboardData && source.selectionStart !== source.selectionEnd) notify(getFormat());
+    if (!event.defaultPrevented && event.clipboardData && source.selectionStart !== source.selectionEnd) {
+      if (!allowCopy()) { event.preventDefault(); return; }
+      notify(getFormat());
+    }
   }, { signal: controller.signal });
   return { dispose() { controller.abort(); } };
 }

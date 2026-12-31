@@ -424,3 +424,21 @@ test('reset arrow precedes the rules wand and clears the draft only after confir
   await expect(editor).toBeFocused();
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('pg:v1:text-editor:draft'))).toBeNull();
 });
+
+test('local P0 marks banned ingredients offline and prevents ready-copy through existing editor actions', async ({page})=>{
+  await page.route(isRulesRequest,route=>route.fulfill({status:403,json:{error:'unavailable'}}));
+  await page.goto('/text-editor');
+  const editor=page.getByRole('textbox',{name:'Опис товару'});
+  await editor.fill('Склад: DHEA, чистотіл, амігдалін.');
+  await page.getByRole('button',{name:'Відкрити контекстне меню'}).click();
+  await expect(page.getByRole('button',{name:/Заборонене твердження: DHEA/})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>CSS.highlights.get('pg-claims-prohibited')?.size??0)).toBe(3);
+  await page.keyboard.press('Escape');
+  await editor.focus();
+  await editor.press('Control+A');
+  const prevented=await editor.evaluate(el=>!el.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:new DataTransfer()})));
+  expect(prevented).toBe(true);
+  await expect(page.getByText(/P0 BLOCK \/ CRITICAL:/)).toBeVisible();
+  await editor.fill('Склад: білок.');
+  await expect.poll(()=>page.evaluate(()=>CSS.highlights.get('pg-claims-prohibited')?.size??0)).toBe(0);
+});

@@ -124,6 +124,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setAsideContex
   }
   async function saveCompletion(id, completed) {
     if (saving) return;
+    if(completed){const issue=ordered.find(row=>row.ids[0]===id)?.safetyReason;if(issue){showToast(issue,{type:'error'});paint();return;}}
     if(!writable){showToast('Запис audit недоступний для поточного підключення або ролі.',{type:'warning'});paint();return;}
     saving = true;syncRefreshButton();
     revision++;
@@ -156,7 +157,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setAsideContex
     const id = row.ids[0], review = reviewOf(row);
     const checkbox=createCheckbox({
       label: row.name, showLabel: false, checked: complete.has(id),
-      disabled: loading || saving || !writable || (fixture ? !review?.ua || !review?.ru : !row.ready && !complete.has(id)),
+      disabled: loading || saving || !writable || (Boolean(row.safetyReason)&&!complete.has(id)) || (fixture ? !review?.ua || !review?.ru : !row.ready && !complete.has(id)),
       onChange(checked) { void saveCompletion(id, checked); },
     });
     signal?.addEventListener('abort',()=>checkbox.destroy(),{once:true});
@@ -174,7 +175,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setAsideContex
     const review = reviewOf(row);
     const status = !fixture ? (row.ready?'Опис підготовлено.':'Опис не створено.') : !review ? 'Ще не перевірено. Опис не створено.' :
       review.blocked ? 'Потрібна додаткова звірка.' : 'Опис підготовлено.';
-    name.title = [row.name, status, row.level, review?.reason].filter(Boolean).join('\n');
+    name.title = [row.name, row.safetyReason, status, row.level, review?.reason].filter(Boolean).join('\n');
     return name;
   }
   function linkCell(row, kind, { signal } = {}) {
@@ -201,13 +202,14 @@ export function mount(host, { localNavigation, registerLocalTabs, setAsideContex
     const original=key==='originalUa'||key==='originalRu';
     const live=!fixture&&(original||key==='ua'||key==='ru');
     const value=reviewOf(row)?.[key];
-    const enabled=live?original||(key==='ua'?row.hasUa:row.hasRu)===true:typeof value==='string'&&Boolean(value.trim());
+    const enabled=live?original||(!row.safetyReason&&(key==='ua'?row.hasUa:row.hasRu)===true):typeof value==='string'&&Boolean(value.trim());
     return {enabled,async run(){
       if(!enabled)return false;
       if(!live)return copyValue(value);
       try {
         const data=await requestCompletion(null,row.ids[0],original);
         if(data.id!==row.ids[0])throw new Error('Сервер повернув інший запис. Оновіть дані.');
+        if(!original&&data.safetyReason){showToast(data.safetyReason,{type:'error'});return false;}
         if(typeof data[key]!=='string'||!data[key].trim()){showToast('Опис недоступний у таблиці.',{type:'warning'});return false;}
         return await copyValue(data[key]);
       }catch(error){if(!events.signal.aborted)showToast(error.status===404?'Запис відсутній у таблиці. Оновіть дані.':error.status===503?'Не вдалося отримати опис: '+error.message:error.status===403?'Доступ до опису заборонено.':error.status===401?'Сесія завершилася. Увійдіть знову.':error.status?error.message:'Не вдалося отримати опис. Перевірте підключення та повторіть дію.',{type:'warning'});return false;}
@@ -232,7 +234,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setAsideContex
     })), label: 'Джерела', signal }) : '—';
   }
   const availabilityLabel = row => row.available ? 'Є' : 'Немає';
-  const violationLabel = row => ({critical:'Критичне',high:'Високе',conditional:'Умовне',no_signals:'Без ознак'}[row.level]??row.level);
+  const violationLabel = row => row.safetyReason?(row.safetyReason.includes('BLOCK')?'P0 BLOCK':'P0 REVIEW'):({critical:'Критичне',high:'Високе',conditional:'Умовне',no_signals:'Без ознак'}[row.level]??row.level);
   const availabilityBadge = row => {
     const label=availabilityLabel(row);
     const {element,badge}=createBadge({variant:'text',value:label,label,tone:row.available?'success':'neutral',appearance:'soft'});
@@ -240,7 +242,7 @@ export function mount(host, { localNavigation, registerLocalTabs, setAsideContex
     badge.replaceChildren(createIcon(row.available?'check':'x'));
     return element;
   };
-  const violationBadge = row => createBadge({variant:'text',value:violationLabel(row),tone:({critical:'danger',high:'warning',conditional:'info',no_signals:'neutral'}[row.level]??'neutral'),appearance:'soft'}).element;
+  const violationBadge = row => createBadge({variant:'text',value:violationLabel(row),tone:row.safetyReason?(row.safetyReason.includes('BLOCK')?'danger':'warning'):({critical:'danger',high:'warning',conditional:'info',no_signals:'neutral'}[row.level]??'neutral'),appearance:'soft'}).element;
   function productCount(row){
     const ids=fixture?row.ids.map(id=>CONFIRMED[id]?CONFIRMED[id].ID:id):String(row.etalonId??'').split(',');
     return new Set(ids.map(id=>String(id??'').trim()).filter(Boolean)).size;

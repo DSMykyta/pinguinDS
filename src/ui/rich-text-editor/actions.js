@@ -51,6 +51,7 @@ export function mountEditorActions({ element, input, source, host, controls, ser
   }
   async function copy(format, selection = capture()) {
     try {
+      if (controls.allowCopy && !controls.allowCopy()) return false;
       const value = valueFor(format, selection);
       if (!value) return false;
       const status = await copyText(value, { clipboard: doc.defaultView.navigator.clipboard });
