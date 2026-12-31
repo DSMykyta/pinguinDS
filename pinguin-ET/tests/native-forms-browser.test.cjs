@@ -5,7 +5,7 @@
 // Run: node --test tests/native-forms-browser.test.cjs
 // PGET_EXTENSION_DIR selects another version, ETALON_JS a saved native bundle.
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const ext=path.resolve(process.env.PGET_EXTENSION_DIR||path.join(__dirname,'../pinguin-ET-v1.4.34'));
+const ext=path.resolve(process.env.PGET_EXTENSION_DIR||path.join(__dirname,'../pinguin-ET-v1.4.35'));
 const manifest=JSON.parse(fs.readFileSync(path.join(ext,'manifest.json'),'utf8'));
 const read=name=>fs.readFileSync(path.join(ext,name),'utf8');
 
@@ -29,7 +29,7 @@ Factory.register('Form',Form);form=Factory.create('Form');`;
 const attr=s=>s.replaceAll('&','&amp;');
 const action=(h,extra)=>attr(h+'&'+Object.entries(extra).map(([k,v])=>encodeURIComponent('a['+k+']')+'='+v).join('&'));
 const filter=action('h=filter',{name:'article',config:'article-item'});
-const save=table=>action('h=exec',{name:'rowSave',action:'update',table,config:table+'-item'});
+const save=(table,mode='update')=>action('h=exec',{name:'rowSave',action:mode,table,config:table+'-item'});
 const open=(id,act)=>`<form id="${id}" method="post" action="${act}" onsubmit="form.go(this);return false;">`;
 const quick=(name,label,ops)=>open('quick-'+name,filter)+`<select name="spec-${name}">${ops}</select><input type="text" name="${name}" placeholder="${label}"><button type="submit" class="la la-search"></button></form>`;
 const html=`<!DOCTYPE html><html lang="uk" data-lang="1"><head><meta charset="utf-8"><title>Товари | Etalon</title><script>${native}</script>
@@ -41,6 +41,8 @@ window.runTools={saveSection(o){calls.push(['section',o.id]);}};window.shopTools
 <main data-id="eArticle"><table data-name="article" data-config="article-item"><thead><tr><th>ID</th><th>Назва</th></tr></thead><tbody><tr data-id="1"><td>1</td><td>A</td></tr></tbody></table>
 ${open('good',save('article'))}<div class="block"><input type="text" name="name" value="Whey Protein"></div><button type="submit" data-action="row-edit-save">ok</button></form>
 ${open('banned',save('article'))}<div class="block"><input type="text" name="name" value="DHEA 25 mg"></div><button type="submit" data-action="row-edit-save">ok</button><button type="button" id="banned-section" onclick="runTools.saveSection(this)">s</button></form>
+${['insert','update'].map(mode=>['article','price'].map(table=>open(`${mode}-${table}`,save(table,mode))+`<div class="block"><input type="text" name="${table==='price'?'fakeField-translate-5-1':'name'}" value="Склад: DHEA"></div><button type="submit">ok</button></form>`).join('')).join('')}
+${open('variant',save('price','insert'))}<div class="block"><input type="text" name="fakeField-translate-5-1" value="Склад: молоко"></div><button type="submit">ok</button></form>
 ${open('category',save('category'))}<div class="block"><input type="text" name="name" value="DHEA"></div><button type="submit">ok</button></form>
 <button type="button" id="free-section">s</button></main></div></body></html>`;
 
@@ -91,13 +93,23 @@ test('V6 header search submits by Enter for both search types',async()=>{
  }
 });
 test('ordinary product and other tables are saved once by the native handler',async()=>{
- for(const id of ['good','category']){const calls=await open_(submit(id));assert.deepEqual(calls.map(c=>c[0]),['Exec'],id);}
+ for(const id of ['good','variant','category']){const calls=await open_(submit(id));assert.deepEqual(calls.map(c=>c[0]),['Exec'],id);}
 });
 test('prohibited product name blocks native form and section save without a request',async()=>{
  const calls=await open_(async page=>{
   await submit('banned')(page);
   await page.evaluate(()=>{form.go(document.querySelector('#banned'));document.querySelector('#banned-section').click();});
   assert.match(await page.locator('#banned [data-pget-banned-summary]').textContent(),/DHEA/);
+ });
+ assert.deepEqual(calls,[]);
+});
+test('neither a product nor its variant is created or updated with a prohibited substance',async()=>{
+ const calls=await open_(async page=>{
+  for(const id of ['insert-article','update-article','insert-price','update-price']){
+   await submit(id)(page);
+   await page.evaluate(id=>form.go(document.querySelector('#'+id)),id);
+   assert.match(await page.locator('#'+id+' [data-pget-banned-summary]').textContent(),/DHEA/,id);
+  }
  });
  assert.deepEqual(calls,[]);
 });

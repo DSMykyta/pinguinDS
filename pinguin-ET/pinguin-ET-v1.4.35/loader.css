@@ -1,0 +1,25 @@
+/* Etalon tools.work(1, target) owns the busy state. V6 owns the drawing. */
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]).work,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]).work body,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) .work {
+  background-image:none!important; mask-image:none!important; -webkit-mask-image:none!important;
+}
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]).work::before,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]).work::after,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]).work body::before,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]).work body::after,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) .work::before,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) .work::after {
+  content:none!important; display:none!important; background:none!important; animation:none!important; mask:none!important; -webkit-mask:none!important; box-shadow:none!important;
+}
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) [data-pget-busy-overlay] {
+  all:initial!important;position:fixed!important;inset:auto!important;left:var(--pget-busy-left)!important;top:var(--pget-busy-top)!important;width:var(--pget-busy-width)!important;height:var(--pget-busy-height)!important;display:grid!important;place-items:center!important;z-index:2147483647!important;background:rgba(255,255,255,.5)!important;pointer-events:auto!important;overflow:hidden!important;cursor:progress!important;box-sizing:border-box!important;
+}
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) [data-pget-busy-overlay] > [data-pget-busy-shape] {
+  all:initial;position:absolute!important;top:50%!important;left:50%!important;width:var(--pget-busy-size)!important;height:var(--pget-busy-size)!important;display:block!important;background:var(--pget-accent,#113855)!important;pointer-events:none!important;animation:pget-loader-turn 2600ms linear infinite,pget-loader-morph 4200ms ease-in-out infinite!important;
+}
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) [data-pget-busy-overlay]::before,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) [data-pget-busy-overlay]::after,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) [data-pget-busy-shape]::before,
+html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) [data-pget-busy-shape]::after {content:none!important;display:none!important;}
+@media(prefers-reduced-motion:reduce){html:is([data-pget-shell],[data-pget-controls],[data-pget-login]) [data-pget-busy-overlay] > [data-pget-busy-shape]{animation:none!important;transform:translate(-50%,-50%)!important;border-radius:26%!important;}}
