@@ -1,0 +1,128 @@
+{
+  "manifest_version": 3,
+  "name": "pinguin ET",
+  "version": "1.4.34",
+  "description": "Pinguin V6 — оболонка, каскадне меню та елементи керування Etalon.",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://etalon.sport-atlet.ua/*"
+      ],
+      "js": [
+        "mini-button.js",
+        "nav-item.js",
+        "shell.js",
+        "etalon.js",
+        "menu.js",
+        "product-layout.js",
+        "table.js",
+        "bulk-disable.js",
+        "collection-actions.js",
+        "refinements.js",
+        "work-fields.js",
+        "bilingual-field.js",
+        "product-substances.js",
+        "text-cleanup-ui.js",
+        "text-cleanup.js",
+        "photo-layer.js",
+        "row-editor.js",
+        "login-cloud.js",
+        "login.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://etalon.sport-atlet.ua/*"
+      ],
+      "js": [
+        "fields.js",
+        "visibility.js",
+        "sku-search.js",
+        "sku-list-resolver.js"
+      ],
+      "css": [
+        "visibility.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    },
+    {
+      "matches": [
+        "https://etalon.sport-atlet.ua/*"
+      ],
+      "js": [
+        "controls.js",
+        "loader.js",
+        "feedback.js",
+        "product-substances.js",
+        "rich-editor.js"
+      ],
+      "css": [
+        "shell.css",
+        "controls.css",
+        "table.css",
+        "refinements.css",
+        "row-editor.css",
+        "loader.css",
+        "feedback.css",
+        "login.css",
+        "text-cleanup.css",
+        "rich-editor.css",
+        "product-validation.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true
+    },
+    {
+      "matches": [
+        "https://etalon.sport-atlet.ua/*"
+      ],
+      "js": [
+        "product-substances-main.js",
+        "product-validation.js",
+        "notification-bridge.js",
+        "text-cleanup-bridge.js",
+        "bulk-disable-bridge.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "frost-grain.svg"
+      ],
+      "matches": [
+        "https://etalon.sport-atlet.ua/*"
+      ]
+    }
+  ],
+  "action": {
+    "default_title": "pinguin ET",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "permissions": [
+    "clipboardRead",
+    "storage"
+  ]
+}
