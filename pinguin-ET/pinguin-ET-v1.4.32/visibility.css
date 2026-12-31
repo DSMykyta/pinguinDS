@@ -1,0 +1,2 @@
+/* Validation errors remain visible; fields stay enabled and in their original DOM positions. */
+.block[data-pget-field][data-pget-hidden]:not(.error):not(:has(.error,[aria-invalid="true"],:user-invalid)) {display:none!important;}

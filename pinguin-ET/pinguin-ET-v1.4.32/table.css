@@ -1,0 +1,48 @@
+/* V6 Collection View: single quiet sort mark, native server actions preserved. */
+html[data-pget-shell] [data-pget-main-table] [data-pget-hide-extid],
+html[data-pget-shell] [data-pget-main-table] [data-pget-hide-edit],
+html[data-pget-shell] [data-pget-main-table] [data-pget-native-sort],
+html[data-pget-shell] [data-pget-main-table] [data-pget-native-sort-label],
+html[data-pget-shell] [data-pget-main-table] th[data-pget-sort-head] .sort {display:none!important;}
+html[data-pget-shell] [data-pget-main-table] th[data-pget-sort-head] > div:has([data-pget-sort-button]){display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:4px!important;min-width:0!important;}
+html[data-pget-shell] [data-pget-main-table] th button[data-pget-sort-button]{display:inline-flex!important;align-items:center!important;justify-content:flex-start!important;gap:4px!important;width:auto!important;max-width:100%!important;min-width:0!important;min-height:32px!important;height:32px!important;padding:0!important;margin:0!important;border:0!important;border-radius:8px!important;background:transparent!important;box-shadow:none!important;color:inherit!important;font:inherit!important;text-align:inherit!important;cursor:pointer!important;white-space:nowrap!important;}
+html[data-pget-shell] [data-pget-main-table] th button[data-pget-sort-button]:hover{color:var(--pget-ink)!important;background:transparent!important;}
+html[data-pget-shell] [data-pget-main-table] .pget-sort-label{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+html[data-pget-shell] [data-pget-main-table] .pget-sort-mark{display:inline-flex;align-items:center;flex:0 0 12px;width:12px;height:12px;color:var(--pget-text-muted);opacity:0;transition:opacity 150ms cubic-bezier(.2,.7,.2,1);}
+html[data-pget-shell] [data-pget-main-table] .pget-sort-mark svg{width:12px;height:12px;}
+html[data-pget-shell] [data-pget-main-table] [data-pget-sort-button]:is(:hover,:focus-visible,[data-pget-sort-direction=asc],[data-pget-sort-direction=desc]) .pget-sort-mark{opacity:1;}
+@media(hover:none),(pointer:coarse){html[data-pget-shell] [data-pget-main-table] .pget-sort-mark{opacity:1;}}
+html[data-pget-shell] [data-pget-main-table] [data-pget-edit-name]{cursor:pointer!important;user-select:text!important;-webkit-user-select:text!important;font-weight:600!important;}
+html[data-pget-shell] [data-pget-main-table] [data-pget-edit-name] *{user-select:text!important;-webkit-user-select:text!important;}
+html[data-pget-shell] [data-pget-main-table] [data-pget-edit-name]:focus-visible{outline:2px solid var(--pget-focus)!important;outline-offset:-2px!important;border-radius:8px!important;}
+/* One scroll owner for both axes. Ancestors of the sticky header must not create independent scroll containers. */
+html[data-pget-shell] [data-pget-workspace]:has([data-pget-main-table]){overflow:auto!important;overscroll-behavior:contain;}
+html[data-pget-shell] [data-pget-workspace] :is(.content-inner,article,[data-id=eArticle]):has([data-pget-main-table]),
+html[data-pget-shell] [data-pget-workspace] [data-id=eArticle] :has(> [data-pget-main-table]){overflow:visible!important;max-height:none!important;}
+html[data-pget-shell] [data-pget-main-table]{overflow:visible!important;border-collapse:separate!important;border-spacing:0!important;}
+html[data-pget-shell] [data-pget-main-table] thead{position:static!important;overflow:visible!important;}
+html[data-pget-shell] [data-pget-main-table] thead tr{position:static!important;overflow:visible!important;}
+html[data-pget-shell] [data-pget-main-table] thead th{position:sticky!important;top:0!important;z-index:8!important;background:var(--pget-soft)!important;}
+html[data-pget-shell] [data-pget-main-table] thead th:first-child{z-index:9!important;}
+html[data-pget-shell] [data-pget-main-table] :is(th,td):first-child{min-width:0!important;}
+@media(prefers-reduced-motion:reduce){html[data-pget-shell] [data-pget-main-table] .pget-sort-mark{transition:none;}}
+html[data-pget-shell] [data-pget-main-table] th button[data-pget-sort-button]:hover:not(:disabled):not(.la-toggle-on,.la-toggle-off){background:transparent!important;border-color:transparent!important;}
+/* V6 selection and image projection. No native action is moved out of its row. */
+html[data-pget-shell] [data-pget-main-table] :is([data-pget-hide-row-action],[data-pget-hide-photo-action]){display:none!important;}
+html[data-pget-shell] [data-pget-main-table] [data-pget-selection-cell]{width:44px!important;min-width:44px!important;padding-inline:8px!important;text-align:center!important;}
+html[data-pget-shell] [data-pget-main-table] [data-pget-selection-cell]>.line{justify-content:center!important;}
+html[data-pget-shell] [data-pget-main-table] [data-pget-selection-cell]>.line>.toolbar:not(:has(> :not([data-pget-hide-edit],[data-pget-hide-row-action],.displayNone,[hidden]))){display:none!important;}
+html[data-pget-shell]:root [data-pget-main-table] [data-pget-selection-input]{margin:0!important;}
+@media(hover:hover) and (pointer:fine){html[data-pget-shell] [data-pget-main-table][data-pget-selected-count="0"] [data-pget-selection-input]{opacity:0;transition:opacity 150ms ease,border-radius 150ms cubic-bezier(.2,.7,.2,1),background-color 150ms ease,border-color 150ms ease;}
+html[data-pget-shell] [data-pget-main-table][data-pget-selected-count="0"] :is(tbody tr:hover,thead th:hover,[data-pget-selection-cell]:focus-within) [data-pget-selection-input],html[data-pget-shell] [data-pget-main-table] [data-pget-selection-input]:focus-visible{opacity:1;}}
+html[data-pget-shell] [data-pget-main-table] td[data-pget-photo-cell]{position:relative!important;width:72px!important;min-width:72px!important;text-align:center!important;padding:5px 14px!important;}
+html[data-pget-shell] [data-pget-main-table] td[data-pget-photo-cell] .toolbar{justify-content:center!important;}
+html[data-pget-shell] [data-pget-main-table] [data-pget-photo-thumb]{display:block!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;flex:0 0 34px!important;background-size:contain!important;background-position:center!important;background-repeat:no-repeat!important;border-radius:5px!important;object-fit:contain!important;cursor:pointer;}
+html[data-pget-shell] [data-pget-main-table] td[data-pget-photo-cell] button[data-pget-photo-badge]{position:absolute!important;top:5px!important;right:7px!important;display:grid!important;place-items:center!important;min-width:16px!important;width:auto!important;height:16px!important;min-height:16px!important;padding:0 4px!important;margin:0!important;border:1px solid var(--pget-page)!important;border-radius:9999px!important;background:var(--pget-selected)!important;color:var(--pget-ink)!important;font:600 10px/1 var(--pget-font)!important;box-shadow:none!important;cursor:pointer!important;}
+
+/* The thumbnail alone occupies the image cell. Keep native action targets for
+   the count badge and native preview, even if rendered in separate wrappers. */
+html[data-pget-shell] [data-pget-main-table] td[data-pget-photo-cell] [data-pget-hide-photo-action]{display:none!important;}
+html[data-pget-shell] [data-pget-main-table] td[data-pget-photo-cell] :is(.toolbar,.line):has([data-pget-photo-thumb]){display:flex!important;align-items:center!important;justify-content:center!important;width:auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;}
+html[data-pget-shell] [data-pget-main-table] td[data-pget-photo-cell] [data-pget-photo-thumb]{margin:auto!important;border:0!important;box-shadow:none!important;}
+html[data-pget-shell] [data-pget-main-table] td[data-pget-photo-cell] button[data-pget-photo-badge]{top:4px!important;right:calc(50% - 23px)!important;}

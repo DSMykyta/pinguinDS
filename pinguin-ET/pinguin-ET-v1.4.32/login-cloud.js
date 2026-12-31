@@ -1,0 +1,24 @@
+/* V6 CloudGradient, adapted from src/ui/cloud-gradient/cloud-gradient.js (work).
+   Same shader, tertiary tone, continuous 14s speed and 11s intensity cycles. */
+(()=>{'use strict';
+const VERTEX='attribute vec2 position; void main(){gl_Position=vec4(position,0.0,1.0);}';
+const FRAGMENT=`precision highp float;
+uniform float time; uniform vec2 resolution; uniform vec3 backgroundColor; uniform vec3 glowColor; uniform float intensity;
+void main(){ vec2 uv=gl_FragCoord.xy/resolution; vec2 p=(uv-0.5)*2.0;
+ float a=sin(p.x+time*0.8)*cos(p.y*0.75+time*0.6);
+ float b=sin(p.x*1.5-time*0.5)*cos(p.y*1.25-time*0.7);
+ float thermal=((a+b*1.15)/2.15)*0.5+0.5;
+ float hotspot=1.0-smoothstep(0.5,0.9,length(uv-0.5));
+ float detail=sin(p.x*1.5+time*0.3)*cos(p.y*1.5-time*0.4);
+ thermal*=hotspot*(detail*0.3+0.7);
+ float vignette=smoothstep(0.3,1.0,length(p));
+ float opacity=clamp(thermal*0.76*intensity*(1.0-vignette),0.0,1.0);
+ vec3 color=mix(backgroundColor,glowColor,opacity);
+ float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+time*0.1)*43758.5453);
+ color+=vec3((grain-0.5)*0.012*(1.0-vignette)); gl_FragColor=vec4(color,1.0);}`;
+function renderer(canvas){let gl;try{gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false,powerPreference:'low-power'});}catch{return null}if(!gl)return null;let vs,fs,program,buffer;function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){gl.deleteShader(s);throw Error('Cloud shader');}return s;}function destroy(){if(gl.isContextLost())return;if(buffer)gl.deleteBuffer(buffer);if(program)gl.deleteProgram(program);if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);}
+try{vs=shader(gl.VERTEX_SHADER,VERTEX);fs=shader(gl.FRAGMENT_SHADER,FRAGMENT);program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('Cloud program');gl.useProgram(program);buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);const p=gl.getAttribLocation(program,'position');gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0);const u=Object.fromEntries(['time','resolution','backgroundColor','glowColor','intensity'].map(n=>[n,gl.getUniformLocation(program,n)]));return{paint(w,h,t,strength){gl.viewport(0,0,w,h);gl.useProgram(program);gl.uniform1f(u.time,t);gl.uniform2f(u.resolution,w,h);gl.uniform3fv(u.backgroundColor,[1,1,1]);gl.uniform3fv(u.glowColor,[1,82/255,35/255]);gl.uniform1f(u.intensity,strength);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)},destroy};}catch{destroy();return null}}
+globalThis.PGETLoginCloud=function(){const element=document.createElement('div');element.className='pg-cloud-gradient pget-login-cloud';element.setAttribute('aria-hidden','true');element.dataset.pgRenderer='fallback';const canvas=document.createElement('canvas');canvas.className='pg-cloud-gradient__canvas';element.append(canvas);document.body.append(element);let r=null,frame=0,last=null,elapsed=0,cycle=0,strength=1;const controller=new AbortController(),signal=controller.signal,reduced=matchMedia('(prefers-reduced-motion: reduce)');
+function paint(){if(!r)return;const dpr=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(element.clientWidth*dpr)),h=Math.max(1,Math.round(element.clientHeight*dpr));if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;r.paint(w,h,elapsed,strength)}
+function running(){return r&&!document.hidden&&!reduced.matches&&element.isConnected}function sync(){if(running()){element.dataset.pgMotion='running';if(!frame)frame=requestAnimationFrame(tick)}else{element.dataset.pgMotion='paused';cancelAnimationFrame(frame);frame=0;last=null;paint()}}function tick(now){frame=0;if(!running()){sync();return}if(last!==null){const dt=Math.min(64,now-last)/1000;cycle+=dt;const wave=(1-Math.cos(cycle*Math.PI*2/14))/2;elapsed+=dt*(1+3.5*wave*wave);strength=1+.25*Math.sin(cycle*Math.PI*2/11)}last=now;paint();frame=requestAnimationFrame(tick)}function rebuild(){r?.destroy();r=renderer(canvas);element.dataset.pgRenderer=r?'webgl':'fallback';paint();sync()}
+const resize=new ResizeObserver(paint);resize.observe(element);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();r=null;element.dataset.pgRenderer='fallback';sync()},{signal});canvas.addEventListener('webglcontextrestored',rebuild,{signal});document.addEventListener('visibilitychange',sync,{signal});reduced.addEventListener('change',sync,{signal});rebuild();return{element,destroy(){controller.abort();resize.disconnect();cancelAnimationFrame(frame);r?.destroy();r=null;element.remove()}}};})();
