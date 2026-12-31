@@ -1,0 +1,29 @@
+/* Article-only local validation. No native form state or value is overwritten. */
+html:root :is(input,textarea)[data-pget-banned-invalid],
+html[data-pget-shell]:root .pget-row-editor__body > .groups :is(input,textarea)[data-pget-banned-invalid]:not([data-pget-adopted-input]) {
+  border-color:#b1343b!important;background-color:#fff0f0!important;color:#7f2028!important;
+}
+html:root .pg-field__surface:has([data-pget-banned-invalid]) {
+  border-color:#b1343b!important;background:#fff0f0!important;box-shadow:0 0 0 1px #b1343b!important;
+}
+html:root .pg-field__surface:has([data-pget-banned-invalid]) input {background:transparent!important}
+html:root [data-pget-rich-line]:has([data-pget-banned-invalid]) {
+  --pget-rich-bg:#fff0f0;--pget-rich-fg:#7f2028;--pget-rich-muted:#9b3038;
+  --pget-rich-border:#b1343b;--pget-rich-tool:#f9d9dc;
+  border-color:#b1343b!important;background:#fff0f0!important;
+}
+html:root [data-pget-rich-line][data-pget-rich-mode="html"]:has([data-pget-banned-invalid]) {
+  --pget-rich-bg:#381d23;--pget-rich-fg:#ffe6e8;--pget-rich-muted:#ffbbc1;
+  --pget-rich-border:#d35b65;--pget-rich-tool:#64333a;
+  border-color:#d35b65!important;background:#381d23!important;
+}
+html:root [data-pget-rich-line]:has([data-pget-banned-invalid]) textarea[data-pget-rich-source] {background:transparent!important;color:var(--pget-rich-fg)!important}
+html:root [data-pget-banned-summary] {
+  display:block!important;position:relative;max-width:100%;
+  border:1px solid #e0a2a8;border-radius:10px;background:#fff0f0;color:#8f252e;
+  margin:0 0 12px;padding:10px 12px;font:500 13px/1.45 var(--pget-font,system-ui);
+}
+html:root [data-pget-banned-tab] {color:#b1343b!important;box-shadow:inset 0 -2px #b1343b!important}
+html:root button[data-pget-save-blocked] {
+  color:#b1343b!important;border-color:#e0a2a8!important;background:#fff0f0!important;cursor:not-allowed!important;
+}

@@ -1,0 +1,77 @@
+/* V6 rich editor (main tokens, shared code surface, mode switch, disclosure, document stats).
+ * The native .line, Pell and source textarea are retained.
+ */
+html:root [data-pget-rich-line] {
+  --pget-rich-bg:var(--pget-surface,#fff);
+  --pget-rich-fg:var(--pget-ink,#242428);
+  --pget-rich-muted:var(--pget-text-muted,#85858e);
+  --pget-rich-border:var(--pget-strong,#e3e3e6);
+  --pget-rich-tool:var(--pget-selected,#f4f4f5);
+  display:block!important;position:relative;min-width:0!important;
+  border:1px solid var(--pget-rich-border)!important;border-radius:12px!important;
+  background:var(--pget-rich-bg)!important;color:var(--pget-rich-fg)!important;
+  overflow:clip!important;padding:0!important;
+}
+html:root [data-pget-rich-line][data-pget-rich-mode="html"] {
+  --pget-rich-bg:#1e2025;--pget-rich-fg:#e8eaf0;--pget-rich-muted:#b7bdca;
+  --pget-rich-border:#383c47;--pget-rich-tool:#383c47;
+}
+html:root [data-pget-rich-line] > [data-pget-rich-pell] {
+  display:block!important;margin:0!important;padding:0!important;border:0!important;
+  background:transparent!important;max-width:none!important;width:100%!important;
+}
+html:root [data-pget-rich-line] [data-pget-rich-toolbar] {
+  display:flex!important;align-items:center!important;justify-content:flex-start!important;
+  gap:4px!important;flex-wrap:nowrap!important;min-height:48px!important;
+  background:var(--pget-rich-bg)!important;border:0!important;padding:8px 12px 0!important;
+  position:sticky!important;top:0!important;z-index:3;overflow-x:auto!important;
+  scrollbar-width:none;box-sizing:border-box!important;
+}
+html:root [data-pget-rich-line] [data-pget-rich-native-code],
+html:root [data-pget-rich-line][data-pget-rich-expanded="false"] [data-pget-rich-tool],
+html:root [data-pget-rich-line][data-pget-rich-mode="html"] :is([data-pget-rich-tool],.pget-rich-disclosure,.pell-content),
+html:root [data-pget-rich-line][data-pget-rich-mode="editor"] > [data-pget-rich-source] {display:none!important}
+html:root [data-pget-rich-line] .pget-rich-mode {
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;padding:3px;
+  background:var(--pget-rich-tool);border-radius:10px;
+}
+html:root [data-pget-rich-line] [data-pget-rich-toolbar] :is(.pget-rich-mode button,.pget-rich-disclosure,[data-pget-rich-tool]) {
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  width:32px!important;min-width:32px!important;height:32px!important;min-height:32px!important;
+  margin:0!important;padding:0!important;border:0!important;border-radius:8px!important;
+  background:transparent!important;color:var(--pget-rich-muted)!important;
+  font:500 13px/1 var(--pget-font,system-ui)!important;cursor:pointer;box-shadow:none!important;
+}
+html:root [data-pget-rich-line] [data-pget-rich-toolbar] :is(.pget-rich-mode button,.pget-rich-disclosure,[data-pget-rich-tool])::before {content:none!important}
+html:root [data-pget-rich-line] [data-pget-rich-toolbar] :is(.pget-rich-mode button,.pget-rich-disclosure,[data-pget-rich-tool]):hover:not(:disabled) {background:var(--pget-rich-tool)!important;color:var(--pget-rich-fg)!important}
+html:root [data-pget-rich-line] [data-pget-rich-toolbar] :is([aria-pressed="true"],.pell-button-selected) {background:var(--pget-rich-bg)!important;color:var(--pget-rich-fg)!important;box-shadow:0 1px 4px #0002!important}
+html:root [data-pget-rich-line] [data-pget-rich-toolbar] svg {width:18px;height:18px;fill:currentColor;pointer-events:none}
+html:root [data-pget-rich-line][data-pget-rich-expanded="true"] .pget-rich-disclosure svg {transform:rotate(180deg)}
+html:root [data-pget-rich-line] .pell-content,
+html[data-pget-shell]:root .pget-row-editor__body > .groups [data-pget-rich-line] > textarea[data-pget-rich-source],
+html:root [data-pget-rich-line] > textarea[data-pget-rich-source] {
+  box-sizing:border-box!important;min-width:0!important;width:100%!important;min-height:270px!important;
+  height:auto!important;max-height:none!important;margin:0!important;padding:16px!important;
+  border:0!important;border-radius:0!important;background:transparent!important;
+  color:var(--pget-rich-fg)!important;outline:none!important;box-shadow:none!important;
+  overflow-wrap:anywhere;white-space:normal;font:400 14px/1.6 var(--pget-font,system-ui)!important;
+}
+html:root [data-pget-rich-line] .pell-content:empty::before {content:'Почніть писати…';color:var(--pget-rich-muted);pointer-events:none}
+html:root [data-pget-rich-line] .pell-content :is(p,div,blockquote,ul,ol,pre) {margin:0 0 .85em}
+html:root [data-pget-rich-line] .pell-content :is(h1,h2,h3) {font-weight:650;line-height:1.35;margin:.7em 0 .45em}
+html:root [data-pget-rich-line] .pell-content h2 {font-size:1.3em}
+html:root [data-pget-rich-line] .pell-content h3 {font-size:1.1em}
+html:root [data-pget-rich-line] .pell-content :is(ul,ol) {padding-inline-start:24px}
+html:root [data-pget-rich-line] .pell-content table {border-collapse:collapse;max-width:100%}
+html:root [data-pget-rich-line] .pell-content :is(td,th) {border:1px solid var(--pget-rich-border);padding:8px}
+html:root [data-pget-rich-line][data-pget-rich-mode="html"] > textarea[data-pget-rich-source],
+html[data-pget-shell]:root .pget-row-editor__body > .groups [data-pget-rich-line][data-pget-rich-mode="html"] > textarea[data-pget-rich-source] {
+  display:block!important;field-sizing:content;resize:none!important;white-space:pre-wrap!important;
+  tab-size:2;font:13px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace!important;
+  overflow-x:auto;overflow-y:hidden;caret-color:var(--pget-rich-fg)!important;
+}
+html:root [data-pget-rich-line] .pget-rich-stats {
+  display:block;padding:8px 16px 12px;color:var(--pget-rich-muted);
+  font:400 12px/1.4 var(--pget-font,system-ui);font-variant-numeric:tabular-nums;
+}
+html:root [data-pget-rich-line]:focus-within {border-color:var(--pget-focus,#245677)!important}
