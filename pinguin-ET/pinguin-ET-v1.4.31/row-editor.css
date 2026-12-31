@@ -1,0 +1,199 @@
+/* Work Workspace Dialog: header, section navigation, canvas and corner actions. */
+html[data-pget-shell]:root td.inner:has(> .pget-row-editor[open]) {
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+html[data-pget-shell]:root .pget-row-editor {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(1440px, calc(100dvw - 32px));
+  max-width: calc(100dvw - 32px);
+  height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--pget-border);
+  border-radius: 18px;
+  background: var(--pget-surface);
+  box-shadow: 0 24px 70px rgb(0 0 0 / .22);
+  color: var(--pget-ink);
+  font: 14px/1.45 var(--pget-font);
+  text-align: start;
+  white-space: normal !important;
+}
+
+.pget-row-editor::backdrop {
+  --pget-dialog-frost-light: rgb(112 145 164 / .63);
+  --pget-dialog-frost-accent: rgb(42 107 148 / .72);
+  background-color: rgb(21 27 33 / .76);
+  background-image:
+    var(--pget-editor-grain, none),
+    radial-gradient(ellipse 37% 35% at 31% 36%, var(--pget-dialog-frost-light), transparent),
+    radial-gradient(ellipse 34% 40% at 71% 60%, var(--pget-dialog-frost-accent), transparent),
+    radial-gradient(ellipse 35% 29% at 35% 76%, var(--pget-dialog-frost-accent), transparent),
+    radial-gradient(ellipse 33% 28% at 72% 21%, var(--pget-dialog-frost-light), transparent);
+  background-size: 64px 64px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+}
+
+.pget-row-editor__header > h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 19px;
+  font-weight: 620;
+  line-height: 1.35;
+  letter-spacing: -.025em;
+  outline: 0;
+}
+
+.pget-row-editor .pget-row-editor__button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--pget-icon);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pget-row-editor .pget-row-editor__button > svg {
+  display: block;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  pointer-events: none;
+}
+
+.pget-row-editor .pget-row-editor__button:hover:not(:disabled) {
+  background: var(--pget-hover);
+  color: var(--pget-ink);
+}
+
+.pget-row-editor .pget-row-editor__button:focus-visible {
+  outline: 2px solid var(--pget-focus);
+  outline-offset: -2px;
+}
+
+.pget-row-editor .pget-row-editor__button[data-danger] { color: var(--pget-error); }
+.pget-row-editor .pget-row-editor__button:disabled { opacity: .45; cursor: default; }
+
+.pget-row-editor__native-icon { font-size: 16px !important; line-height: 1 !important; pointer-events: none; }
+
+.pget-row-editor .pget-row-editor__body {
+  padding: 14px 0 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.pget-row-editor__section-title {
+  margin: 0 0 12px;
+  font: 620 16px/1.4 var(--pget-font);
+}
+
+.pget-row-editor [data-pget-workspace-tabs],
+.pget-row-editor [data-pget-workspace-action] { display: none !important; }
+
+.pget-row-editor__body > .groups {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.pget-row-editor__body > .groups > .toolbar:first-child {
+  margin: 0 0 12px;
+  padding: 0;
+  background: transparent;
+}
+
+/* Work Field layout projected onto the existing Etalon controls. Field names,
+   translated pairs and composite widgets keep their native form ownership. */
+html[data-pget-shell] .pget-row-editor__body > .groups .block:has(> .header) {
+  box-sizing: border-box;
+  margin-block: 0 16px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  box-shadow: none;
+  white-space: normal;
+}
+
+html[data-pget-shell] .pget-row-editor__body > .groups .block > .header {
+  display: block;
+  margin: 0 0 6px;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--pget-muted);
+  font: 450 13px/1.4 var(--pget-font);
+}
+
+html[data-pget-shell] .pget-row-editor__body > .groups .block > .line + .line {
+  margin-top: 6px;
+}
+
+html[data-pget-shell] .pget-row-editor__body > .groups :is(
+  input:not([type]), input[type="text"], input[type="number"], input[type="email"],
+  input[type="url"], input[type="search"], select, textarea
+):not([hidden], [data-pget-adopted-input]) {
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  border-radius: 10px !important;
+  background-color: var(--pget-surface) !important;
+  font: 400 14px/1.45 var(--pget-font) !important;
+}
+
+html[data-pget-shell] .pget-row-editor__body > .groups :is(
+  input:not([type]), input[type="text"], input[type="number"], input[type="email"],
+  input[type="url"], input[type="search"], select, textarea
+):disabled:not([data-pget-adopted-input]) {
+  background-color: var(--pget-soft) !important;
+  color: var(--pget-text-muted) !important;
+  opacity: 1;
+}
+
+.pget-row-editor__body > .groups > .toolbar:first-child ~ .toolbar:last-child {
+  display: none !important;
+}
+
+/* Mirror Etalon's article toolbar rules for the form now nested in a dialog. */
+table[data-config="article-item"] > :is(thead, tbody) > tr > td.inner >
+.pget-row-editor > .pg-workspace-layout > .pget-row-editor__body > form.groups > .toolbar >
+:is([data-action="row-add-save"], [data-action="row-add-save-close"],
+    [data-action="row-copy-save"], [data-action="row-copy-save-close"],
+    [data-action="row-edit-save"], [data-action="row-edit-save-close"]) {
+  display: none !important;
+}
+
+/* In Etalon the native flash notifications and secondary dialogs attach to body. */
+.pget-row-editor > .tingle-modal { z-index: 2147483500; }
+
+@media (max-width: 700px) {
+  html[data-pget-shell]:root .pget-row-editor {
+    width: 100dvw;
+    max-width: 100dvw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pget-row-editor::backdrop { background: var(--pget-soft, #f8f8f9); }
+}

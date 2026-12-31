@@ -1,0 +1,14 @@
+
+/* Focused collection; reuse existing V6 tokens and native collection adapter. */
+html[data-pget-shell][data-pget-text-cleanup]:root :is(#pget-shell-tools,#pget-v6-title,#pget-v6-rail,#pget-create-fab,.pget-collection-tabs,[data-pget-header],[data-pget-footer],[data-pget-filter-aside],[data-pget-pagination-source],[data-id=eArticleBefore]){display:none!important;}
+html[data-pget-shell][data-pget-text-cleanup]:root [data-pget-workspace]{inset:0!important;margin:0!important;padding:0!important;width:auto!important;height:auto!important;}
+html[data-pget-shell][data-pget-text-cleanup]:root [data-pget-main-table]{min-width:0!important;width:100%!important;table-layout:auto!important;}
+html[data-pget-shell][data-pget-text-cleanup]:root [data-pget-main-table] [data-pget-cleanup-column]{display:none!important;}
+/* Native form stays in its original dialog for serialization and validation. */
+html[data-pget-shell]:root .pget-row-editor[data-pget-cleanup-editor] > .pg-workspace-layout{position:absolute!important;inset:0!important;opacity:0!important;visibility:hidden!important;pointer-events:none!important;clip-path:inset(50%);}
+/* Cleanup editor's visual rules are isolated in text-cleanup-ui.js. */
+
+/* Completed rows belong to this tab and list only; no server active flag is touched. */
+html[data-pget-shell][data-pget-text-cleanup] [data-pget-main-table] > tbody > tr[data-pget-cleanup-done] > td {
+  opacity:.48!important; cursor:default!important; background:var(--pget-soft)!important;
+}
